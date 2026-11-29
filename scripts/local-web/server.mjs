@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {validateLocalManifest} from './core.mjs';
 
 const root=resolve(process.env.GAME_HUB_LOCAL_ROOT||join(dirname(fileURLToPath(import.meta.url)),'../..'));
-const host='127.0.0.1',mainPort=Number(process.env.GAME_HUB_LOCAL_PORT||18427),servers=new Map();
+const host='127.0.0.1',mainPort=Number(process.env.GAME_HUB_LOCAL_PORT||18427),servers=new Map(),retryAfter=new Map();
 let manifest=null,reconciling=false;
 const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'application/javascript; charset=utf-8','.mjs':'application/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.txt':'text/plain; charset=utf-8','.md':'text/plain; charset=utf-8','.wasm':'application/wasm','.woff2':'font/woff2'};
 function serve(res,base,path,method){
@@ -18,7 +18,7 @@ function serve(res,base,path,method){
 function requestPath(req,port){
   if(req.method!=='GET'&&req.method!=='HEAD')return null;
   if(req.headers.host!==`${host}:${port}`)return null;
-  try{const path=decodeURIComponent(new URL(req.url,`http://${host}:${port}`).pathname).replace(/^\/+/, '')||'index.html';if(path.includes('\\')||path.split('/').some(x=>!x||x==='.'||x==='..'))return null;return path}catch{return null}
+  try{let path=decodeURIComponent(new URL(req.url,`http://${host}:${port}`).pathname).replace(/^\/+/, '');if(!path||path.endsWith('/'))path+='index.html';if(path.includes('\\')||path.split('/').some(x=>!x||x==='.'||x==='..'))return null;return path}catch{return null}
 }
 function gameRequest(id,port,req,res){
   let path=requestPath(req,port);if(!path){res.writeHead(403).end();return}
@@ -34,6 +34,7 @@ function mainRequest(req,res){
   const path=requestPath(req,mainPort);if(!path){res.writeHead(403).end();return}
   if(path==='games.json'){res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-cache'});res.end(req.method==='HEAD'?undefined:JSON.stringify(manifest));return}
   if(path==='hub-health.json'){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-cache'});res.end(JSON.stringify({app:'game-hub-local-web',installationId:manifest.installationId,serverVersion:2}));return}
+  if(path==='sync-status.json'){const file=join(root,path);if(!existsSync(file)){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-cache'});res.end('{"state":"idle","message":"打开大厅时自动检查已发布资源"}');return}serve(res,root,path,req.method);return}
   const match=/^icons\/([a-z][a-z0-9-]{0,31})\.png$/.exec(path);
   if(match){const game=manifest.games.find(g=>g.id===match[1]);if(!game){res.writeHead(404).end();return}const version=game.versions?.find(v=>v.sha===game.archiveSha256);const icon=version&&version.files.includes('hub-icon.png')?join(root,'games',game.id,'.versions',version.sha,'hub-icon.png'):join(root,'icons',game.id+'.png');if(!existsSync(icon)){res.writeHead(404).end();return}serve(res,dirname(icon),icon.split(/[\\/]/).pop(),req.method);return}
   if(!['index.html','client.js','style.css'].includes(path)){res.writeHead(404).end();return}serve(res,root,path,req.method);
@@ -47,7 +48,11 @@ async function reconcile(){
     const accepted=[];
     for(const game of next.games){
       const old=previous.get(game.id);if(old&&old.port!==game.port){console.error(`拒绝修改已有端口 ${game.id}`);accepted.push(old);continue}
-      if(!servers.has(game.id)){const server=http.createServer((req,res)=>gameRequest(game.id,game.port,req,res));try{await listen(server,game.port);servers.set(game.id,server)}catch(error){console.error(`跳过 ${game.id}：端口 ${game.port} 不可用：${error.message}`);if(old)accepted.push(old);continue}}
+      if(!servers.has(game.id)){
+        if((retryAfter.get(game.id)||0)>Date.now()){if(old)accepted.push(old);continue}
+        const server=http.createServer((req,res)=>gameRequest(game.id,game.port,req,res));
+        try{await listen(server,game.port);servers.set(game.id,server);retryAfter.delete(game.id)}catch(error){retryAfter.set(game.id,Date.now()+30000);console.error(`跳过 ${game.id}：端口 ${game.port} 不可用：${error.message}`);if(old)accepted.push(old);continue}
+      }
       accepted.push(game);
     }
     // A removed listing never stops an existing server or discards an old session.

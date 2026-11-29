@@ -73,6 +73,7 @@ export async function applyCatalogs(root,manifest,channels,{getArchive=download,
 
 async function run(root){
   root=resolve(root);assertOrdinary(root);
+  atomicWrite(join(root,'sync-status.json'),JSON.stringify({state:'running',message:'正在检查已发布的游戏资源',time:new Date().toISOString()}));
   const manifest=validateLocalManifest(JSON.parse(readFileSync(join(root,'games.json'),'utf8')));
   const channels=[];
   for(const [tag,name,dynamic] of [['game-resources-v1','catalog.signed.json',false],['game-resources-v2','catalog-expanded.signed.json',true]]){
@@ -88,11 +89,13 @@ async function run(root){
   }
   const result=await applyCatalogs(root,manifest,channels);
   console.log(`同步完成：新增 ${result.added.length}，更新 ${result.updated.length}，失败 ${result.failed.length}`);
+  const partial=result.failed.length>0||process.exitCode===1;
+  atomicWrite(join(root,'sync-status.json'),JSON.stringify({state:partial?'partial':'success',message:`同步完成：新增 ${result.added.length}，更新 ${result.updated.length}，${partial?'部分游戏或目录未完成，请查看日志':'全部检查成功'}`,time:new Date().toISOString(),failed:result.failed}));
   if(result.failed.length)process.exitCode=1;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const root=process.argv[2];if(!root)throw Error('Usage: node sync.mjs <local-hub-root>');
   // A local TCP mutex is automatically released by Windows even after a crash.
   const lock=net.createServer();lock.once('error',()=>{console.error('已有本地同步任务运行，跳过本次');process.exitCode=1});
-  lock.listen(18426,'127.0.0.1',()=>run(root).catch(error=>{console.error(`同步未完成：${error.message||error}`);process.exitCode=1}).finally(()=>lock.close()));
+  lock.listen(18426,'127.0.0.1',()=>run(root).catch(error=>{console.error(`同步未完成：${error.message||error}`);try{atomicWrite(join(resolve(root),'sync-status.json'),JSON.stringify({state:'error',message:`同步未完成：${error.message||error}`,time:new Date().toISOString()}))}catch{}process.exitCode=1}).finally(()=>lock.close()));
 }
