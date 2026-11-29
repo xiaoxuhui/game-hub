@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {pathToFileURL} from 'node:url';
 import {createZip} from '../scripts/local-web/web-zip.mjs';
 import {chooseChanges,digest,nextManifestGame,verifyArchive} from '../scripts/local-web/core.mjs';
 import {applyCatalogs} from '../scripts/local-web/sync.mjs';
@@ -40,4 +42,17 @@ test('an installed version retains every prior immutable version',()=>{
  const original=local('demo',1,'a'.repeat(64));const one=nextManifestGame(original,game('demo',2),null);
  const newer=game('demo',3,createZip([{path:'LICENSE',data:Buffer.from('MIT License')},{path:'index.html',data:Buffer.from('next')}]));
  const two=nextManifestGame(one,newer,null);assert.equal(two.port,18767);assert.equal(two.versions.length,2);assert.deepEqual(two.legacyFiles,original.files);
+});
+
+test('offline sync reports failure without changing the existing game manifest or files',()=>{
+ const root=mkdtempSync(join(tmpdir(),'local-hub-offline-'));
+ try{
+  mkdirSync(join(root,'games','demo'),{recursive:true});const original=JSON.stringify(manifest([local('demo',1,'a'.repeat(64))]));
+  writeFileSync(join(root,'games.json'),original);writeFileSync(join(root,'games','demo','index.html'),'save-safe old page');
+  const stub=join(root,'offline.mjs');writeFileSync(stub,"globalThis.fetch=async()=>{throw Error('offline fixture')};");
+  const result=spawnSync(process.execPath,['--import',pathToFileURL(stub).href,'scripts/local-web/sync.mjs',root],{cwd:new URL('../',import.meta.url),encoding:'utf8',timeout:15000});
+  assert.equal(result.status,1);assert.equal(readFileSync(join(root,'games.json'),'utf8'),original);
+  assert.equal(readFileSync(join(root,'games','demo','index.html'),'utf8'),'save-safe old page');
+  assert.equal(JSON.parse(readFileSync(join(root,'sync-status.json'))).state,'error');
+ }finally{rmSync(root,{recursive:true,force:true})}
 });

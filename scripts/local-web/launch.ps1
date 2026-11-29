@@ -6,15 +6,15 @@ try {
   try {$response=Invoke-RestMethod -Uri $endpoint -TimeoutSec 2; $running=($response.app -eq 'game-hub-local-web' -and $response.installationId -eq $config.installationId -and $response.serverVersion -eq 2)}catch{$running=$false}
   $node=(Get-Content -LiteralPath (Join-Path $root 'node-path.txt') -Raw).Trim()
   if(-not (Test-Path -LiteralPath $node -PathType Leaf)){$node=(Get-Command node.exe -ErrorAction Stop).Source}
+  $logRoot=Join-Path $root 'sync-logs';New-Item -ItemType Directory -Path $logRoot -Force | Out-Null
+  $logName=[DateTime]::Now.ToString('yyyyMMdd-HHmmss')+'-'+[guid]::NewGuid().ToString('N')
   if(-not $running){
     $env:GAME_HUB_LOCAL_ROOT=$root
     $argument='"'+(Join-Path $root 'runtime\local-web\server.mjs')+'"'
-    $process=Start-Process -FilePath $node -ArgumentList $argument -WorkingDirectory $root -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $root 'server.log') -RedirectStandardError (Join-Path $root 'server-error.log')
+    $process=Start-Process -FilePath $node -ArgumentList $argument -WorkingDirectory $root -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $logRoot ($logName+'-server.log')) -RedirectStandardError (Join-Path $logRoot ($logName+'-server.err.log'))
     for($i=0;$i -lt 50;$i++){Start-Sleep -Milliseconds 200;try{$response=Invoke-RestMethod -Uri $endpoint -TimeoutSec 1;if($response.app -eq 'game-hub-local-web' -and $response.installationId -eq $config.installationId -and $response.serverVersion -eq 2){$running=$true;break}}catch{};if($process.HasExited){break}}
   }
   if(-not $running){throw '本地大厅无法启动：所需端口可能被其他程序占用。'}
-  $logRoot=Join-Path $root 'sync-logs';New-Item -ItemType Directory -Path $logRoot -Force | Out-Null
-  $logName=[DateTime]::Now.ToString('yyyyMMdd-HHmmss')+'-'+[guid]::NewGuid().ToString('N')
   $sync='"'+(Join-Path $root 'runtime\local-web\sync.mjs')+'" "'+$root+'"'
   Start-Process -FilePath $node -ArgumentList $sync -WorkingDirectory $root -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logRoot ($logName+'.log')) -RedirectStandardError (Join-Path $logRoot ($logName+'.err.log'))
   Start-Process 'http://127.0.0.1:18427/'
