@@ -14,7 +14,7 @@ try {
     $process=Start-Process -FilePath $node -ArgumentList $argument -WorkingDirectory $root -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $logRoot ($logName+'-server.log')) -RedirectStandardError (Join-Path $logRoot ($logName+'-server.err.log'))
     for($i=0;$i -lt 50;$i++){Start-Sleep -Milliseconds 200;try{$response=Invoke-RestMethod -Uri $endpoint -TimeoutSec 1;if($response.app -eq 'game-hub-local-web' -and $response.installationId -eq $config.installationId -and $response.serverVersion -eq 2){$running=$true;break}}catch{};if($process.HasExited){break}}
   }
-  if(-not $running){throw '本地大厅无法启动：所需端口可能被其他程序占用。'}
+  if(-not $running){throw 'Local Game Hub cannot start; the required port may be in use.'}
   $sync='"'+(Join-Path $root 'runtime\local-web\sync.mjs')+'" "'+$root+'"'
   Start-Process -FilePath $node -ArgumentList $sync -WorkingDirectory $root -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logRoot ($logName+'.log')) -RedirectStandardError (Join-Path $logRoot ($logName+'.err.log'))
   Start-Process 'http://127.0.0.1:18427/'

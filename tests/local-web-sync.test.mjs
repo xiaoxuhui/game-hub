@@ -56,3 +56,10 @@ test('offline sync reports failure without changing the existing game manifest o
   assert.equal(JSON.parse(readFileSync(join(root,'sync-status.json'))).state,'error');
  }finally{rmSync(root,{recursive:true,force:true})}
 });
+
+test('desktop launcher parses in Windows PowerShell 5', {skip:process.platform!=='win32'},()=>{
+ const script='C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe';
+ const command='$t=$null;$e=$null;[System.Management.Automation.Language.Parser]::ParseFile($env:LOCAL_WEB_LAUNCH_TEST,[ref]$t,[ref]$e)|Out-Null;if($e.Count){$e|Out-String|Write-Error;exit 1}';
+ const result=spawnSync(script,['-NoProfile','-Command',command],{env:{...process.env,LOCAL_WEB_LAUNCH_TEST:new URL('../scripts/local-web/launch.ps1',import.meta.url).pathname.replace(/^\//,'').replaceAll('/','\\')},encoding:'utf8',timeout:15000});
+ assert.equal(result.status,0,result.stderr);
+});
