@@ -463,7 +463,15 @@ $('example').addEventListener('change', () => {
   if ($('example').value === '') return;
   const example = EXAMPLES[language][Number($('example').value)];
   $('source').value = example.source; $('input').value = example.input; $('initial-tape').value = example.initialTape;
-  $('input-mode').value = 'text'; if (example.symbols) $('symbols').value = example.symbols;
+  $('input-mode').value = example.inputMode ?? 'text';
+  $('symbols').value = example.symbols ?? 2;
+  $('cell-bits').value = String(example.cellBits ?? 8);
+  $('signed-cells').checked = example.signedCells ?? false;
+  outputMode = example.outputMode ?? 'text'; outputSize = -1;
+  for (const mode of ['text', 'hex', 'decimal']) {
+    $(`output-${mode}`).classList.toggle('selected', mode === outputMode);
+    $(`output-${mode}`).setAttribute('aria-pressed', String(mode === outputMode));
+  }
   if (language === 'tm') {
     applyTmStates(example.tmStates);
     $('tm-blank').value = example.blankSymbol ?? '0';

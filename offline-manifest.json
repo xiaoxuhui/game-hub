@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "baseline": "3c1f3fc9b230e9d1206e24db86ea8557fab1369c",
+  "baseline": "dc1b23714041fa8fc19ec5d89df067252ac8a67f",
   "files": [
     {
       "path": ".nojekyll",
@@ -1339,13 +1339,13 @@
     },
     {
       "path": "games/tape-language-lab/src/app.js",
-      "bytes": 39941,
-      "sha256": "706fa961d5842b0a4f77dc1afeb163920d73d3a786a020ebd3c9dfae799d9ea2"
+      "bytes": 39710,
+      "sha256": "99c05aeb5f7576754166865bcd7440b5e0efe80f99d8925423754a69c3f8e7be"
     },
     {
       "path": "games/tape-language-lab/src/examples.js",
-      "bytes": 3476,
-      "sha256": "962125f455949899e69d5ccbded2dcf20643845c6dd662e7692e9a9f0a2787e1"
+      "bytes": 9747,
+      "sha256": "4765ec622d71e805b702c20c6076836f0f03cf23102f7fec8032ad47cd131ee4"
     },
     {
       "path": "games/tape-language-lab/src/machine.js",
