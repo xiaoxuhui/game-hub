@@ -102,7 +102,7 @@
       "id": "turing",
       "displayName": "图灵机实验台",
       "repository": "https://github.com/xiaoxuhui/turing-machine-simulator.git",
-      "revision": "30059052f3e2b2ea6578b6f646d50026478b935a",
+      "revision": "e9cf247ef6b6a745f7ca1b133c06e8993c2ddce9",
       "version": "0.8.0",
       "buildKind": "turing",
       "entryPage": "index.html",

@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.universalReject = exports.universalHalt = exports.universalStart = void 0;
 exports.universalRules = universalRules;
 const tape_stack_program_1 = require("./tape-stack-program.cjs");
+const universal_text_io_1 = require("./universal-text-io.cjs");
 exports.universalStart = "universal.start";
 exports.universalHalt = "universal.halt";
 exports.universalReject = "universal.invalid";
@@ -13,8 +14,8 @@ const codes = [digit, endId];
 const programAlphabet = [...codes, ...rowKinds, ...moves];
 const stack = (name, values = [digit]) => ({ name, values });
 /** A fixed interpreter. The program it executes is read exclusively from the tape. */
-function universalRules() {
-    const p = new tape_stack_program_1.TapeStackProgram("universal", "U", exports.universalHalt, exports.universalReject);
+function universalRules(textInput) {
+    const p = new tape_stack_program_1.TapeStackProgram("universal", "U", exports.universalHalt, exports.universalReject, textInput ? universal_text_io_1.universalTextToken : undefined, textInput?.blank);
     const raw = stack("I", [...programAlphabet, endHeader, "∞"]);
     const table = stack("P", raw.values);
     const visited = stack("V", programAlphabet);
@@ -25,13 +26,14 @@ function universalRules() {
     const candidate = stack("C"), compared = stack("M");
     const scan = p.label();
     const invalid = exports.universalReject;
+    const text = textInput ? new universal_text_io_1.UniversalTextIO(p, textInput.alphabet, { table, state, head, left, right, fuel, unlimited }, invalid, textInput.budget) : undefined;
     const printStack = (source, next) => {
         const loop = p.label();
         return p.take(source, value => p.emit(value, loop), next, loop);
     };
     const printId = (source, next) => printStack(source, p.emit(endId, next));
     const print = printId(steps, printId(state, printStack(left, p.emit(endHeader, printId(head, p.emit(endHeader, printStack(right, p.end)))))));
-    const stopped = (reason) => p.emit(reason, print);
+    const stopped = (reason) => text ? text.stopped(reason) : p.emit(reason, print);
     const noRule = stopped("M"), stepLimit = stopped("B");
     // Move the simulated head using two stacks whose tops are next to it.
     const popCell = (side, next) => {
@@ -89,6 +91,9 @@ function universalRules() {
     p.take(table, token => token === endHeader ? initial : token === digit ? p.push(fuel, digit, budget)
         : token === "∞" ? p.push(unlimited, digit, budget) : invalid, invalid, budget);
     p.note("读入编码：剩余步数、初态、原始纸带、规则表都来自输入。");
-    p.readInput(raw, p.move(raw, table, budget));
+    if (text)
+        text.initialize(scan);
+    else
+        p.readInput(raw, p.move(raw, table, budget));
     return p.finish();
 }

@@ -16,6 +16,7 @@ function compactRuleArrows(source) {
     });
 }
 const whitespaceByEscape = new Map([
+    ["u002c", ","],
     ["s", " "],
     ["t", "\t"],
     ["n", "\n"],
@@ -24,7 +25,7 @@ const whitespaceByEscape = new Map([
     ["u3000", "\u3000"],
 ]);
 const whitespaceEscapes = new Map([...whitespaceByEscape].map(([escape, symbol]) => [symbol, escape]));
-const escapedWhitespace = /^(\\+)(s|t|n|r|u00a0|u3000)$/i;
+const escapedWhitespace = /^(\\+)(s|t|n|r|u002c|u00a0|u3000)$/i;
 /** Escape a literal star run or a whitespace symbol in a rule field. */
 function decodeRuleSymbol(source) {
     if (source.length > 1 && /^[\\/]+[-#]?$/.test(source))
@@ -32,7 +33,7 @@ function decodeRuleSymbol(source) {
     const match = source.match(escapedWhitespace);
     if (match)
         return match[1].length === 1 ? whitespaceByEscape.get(match[2].toLowerCase()) : source.slice(1);
-    const annotated = /^(\\+)(s|t|n|r|u00a0|u3000)(#\(.*)$/i.exec(source);
+    const annotated = /^(\\+)(s|t|n|r|u002c|u00a0|u3000)(#\(.*)$/i.exec(source);
     if (annotated)
         return annotated[1].length === 1 ? whitespaceByEscape.get(annotated[2].toLowerCase()) + annotated[3] : source.slice(1);
     return /^\*{2,}$/.test(source) ? source.slice(1) : (0, symbol_annotations_1.normalizeAnnotationEscapes)(source);
@@ -46,7 +47,7 @@ function encodeRuleSymbol(symbol) {
     for (const [char, escape] of whitespaceEscapes)
         if (symbol.startsWith(char + "#("))
             return "\\" + escape + symbol.slice(char.length);
-    if (/^\\+(?:s|t|n|r|u00a0|u3000)#\(/i.test(symbol))
+    if (/^\\+(?:s|t|n|r|u002c|u00a0|u3000)#\(/i.test(symbol))
         return "\\" + symbol;
     if (escapedWhitespace.test(symbol))
         return "\\" + symbol;

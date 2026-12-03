@@ -39,7 +39,7 @@
     },
     {
       "kind": "new",
-      "revision": "30059052f3e2b2ea6578b6f646d50026478b935a",
+      "revision": "e9cf247ef6b6a745f7ca1b133c06e8993c2ddce9",
       "path": "src/core.ts",
       "fixture": "new/core.ts.txt",
       "bytes": 10801,
@@ -49,7 +49,7 @@
     },
     {
       "kind": "new",
-      "revision": "30059052f3e2b2ea6578b6f646d50026478b935a",
+      "revision": "e9cf247ef6b6a745f7ca1b133c06e8993c2ddce9",
       "path": "src/project-codec.ts",
       "fixture": "new/project-codec.ts.txt",
       "bytes": 3332,
@@ -59,7 +59,7 @@
     },
     {
       "kind": "new",
-      "revision": "30059052f3e2b2ea6578b6f646d50026478b935a",
+      "revision": "e9cf247ef6b6a745f7ca1b133c06e8993c2ddce9",
       "path": "LICENSE",
       "fixture": "new/LICENSE",
       "bytes": 1066,
@@ -75,12 +75,12 @@
     {
       "path": "src/rule-format.ts",
       "fixture": "new/rule-format.cjs",
-      "sha256": "eb42e60998f3fcc0206189942bde11c1c40c7836c886dfbce956438331a7750e"
+      "sha256": "2cca07397ac6bf05d98dc167d7795f719f27fce2f68c560470c33ab6878cea5f"
     },
     {
       "path": "src/rule-functions.ts",
       "fixture": "new/rule-functions.cjs",
-      "sha256": "0257dee3382257bd50be929dfbaa2b03e00d125d836731cd173128ec61a09084"
+      "sha256": "89b880c310d60d4911691c1881ad6e1de1cd126987f0201d8a4568e70ddf781f"
     },
     {
       "path": "src/symbol-annotations.ts",

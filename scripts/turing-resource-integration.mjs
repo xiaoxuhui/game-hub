@@ -1,7 +1,7 @@
 import{readFileSync,writeFileSync,mkdirSync,lstatSync,readdirSync}from'node:fs';import{join,dirname}from'node:path';import{execFileSync}from'node:child_process';import{sha256}from'./resource-protocol.mjs';import{TURING_REVISION,TURING_INTEGRATION,turingLegacyRuntime,turingReaderProof}from'./turing-legacy-reader.mjs';import{turingFormatRuntime}from'./turing-compatibility.mjs';import{turingPreservationRuntime}from'./turing-preservation.mjs';import{turingUIRuntime,turingCompatibilityCSS}from'./turing-compatibility-ui.mjs';
-export const TURING_UI_INPUTS=Object.freeze({'index.html':'033ad43dfff25e047d695e7eca290f8409a1f212f16fa288143404c0fc4045ea','src/main.ts':'c1af404c632c48ca39fa18e790044837d4cebc220a37b31cf20134ac0a240e37','src/campaign-main.ts':'3285a8279a298ea596ba39739a45d25b69e35c3116cfd51b49f293a498390427','src/styles.css':'866ba1b25e40a0be29fd0fa47083d94c1a972ff021bbc6b858baa32f5f4147dc'});
-export function turingBuildInputs(){const bytes=readFileSync(new URL('../tests/fixtures/turing/ui/build-inputs.json',import.meta.url));if(sha256(bytes)!=='3c36caa6b1af133afbae456d0b1ad59fe855854b6177067f1e1c823fbadfe9b9')throw Error('Frozen Turing build inputs changed');return JSON.parse(bytes);}
-export const TURING_REVIEWED_OUTPUTS_SHA='a6678abd07e4eba83d8d63a8530188dad798911ce46e0a642b4119cc8c663aec';
+export const TURING_UI_INPUTS=Object.freeze({'index.html':'033ad43dfff25e047d695e7eca290f8409a1f212f16fa288143404c0fc4045ea','src/main.ts':'b932f87ea0402322939ac0c9ad755f6ae43fac6f131ad20fd75d7f310e0027b3','src/campaign-main.ts':'86ab4184cddc133ebb31a4104f810e14e6f3b1208a64bbd2c7e1f5245b0f0637','src/styles.css':'93b5e36f889e272dbe0960e923242e9a80fbf3be52edda4521b538219b437fe6'});
+export function turingBuildInputs(){const bytes=readFileSync(new URL('../tests/fixtures/turing/ui/build-inputs.json',import.meta.url));if(sha256(bytes)!=='e25f5a9ad664bdf291f1ce725a7d4ffc9144ca80935ff65f4f68b464c1db577a')throw Error('Frozen Turing build inputs changed');return JSON.parse(bytes);}
+export const TURING_REVIEWED_OUTPUTS_SHA='9a019d5a473ea9a4b82840b286e4206e3f6b48e9fda3e5cab043b8d169722925';
 export function turingReviewedOutputs(){const bytes=readFileSync(new URL('../tests/fixtures/turing/ui/reviewed-outputs.json',import.meta.url));if(sha256(bytes)!==TURING_REVIEWED_OUTPUTS_SHA)throw Error('Reviewed Turing outputs changed');return JSON.parse(bytes);}
 const once=(text,before,after)=>{if(text.split(before).length!==2)throw Error('Reviewed Turing UI marker changed');return text.replace(before,after);};
 export function adaptTuringTexts(inputs){
@@ -14,7 +14,8 @@ export function adaptTuringTexts(inputs){
  main=once(main,'const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;','const hubCompatibility = (globalThis as any).installTuringCompatibility(globalThis, { validateProjectData }, defaultProject);\nconst byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;');
  main=once(main,'function collectProject(): ProjectData {\n  return {','function collectProject(): ProjectData {\n  return hubCompatibility.collect({');
  main=once(main,'? { lambdaSource: { source: lambdaProjectSource.source, capacity: lambdaProjectSource.capacity, betaState: lambdaProjectSource.betaState } } : {}),\n  };\n}','? { lambdaSource: { source: lambdaProjectSource.source, capacity: lambdaProjectSource.capacity, betaState: lambdaProjectSource.betaState } } : {}),\n  });\n}');
- main=once(main,'function fillProject(project: ProjectData | ExampleProject): void {','function fillProject(project: ProjectData | ExampleProject): boolean {\n  if (!hubCompatibility.beforeReplace(project)) return false;');
+ main=once(main,'function fillProject(project: ProjectData | ExampleProject, rememberPrevious = true): void {','function fillProject(project: ProjectData | ExampleProject, rememberPrevious = true): boolean {\n  if (!hubCompatibility.beforeReplace(project)) return false;');
+ main=once(main,'value = field === "rules" ? compactRuleArrows(project[field]) : project[field];','value = project[field];');
  main=once(main,'  persistTargetSpeed(Number(value("speed")));\n  persistEditorDraft();\n}','  persistTargetSpeed(Number(value("speed")));\n  persistEditorDraft();\n  return true;\n}');
  main=once(main,'stepLimit === null ? "10000" : String(stepLimit)','stepLimit === null ? String(hubCompatibility.displayLimit()) : String(stepLimit)');
  main=once(main,'  const error = saveEditorDraft(localStorage, collectProject());','  if (!hubCompatibility.ready) return;\n  const error = hubCompatibility.saveDraft(collectProject()) ? null : "草稿未保存；请先导出当前项目。";');
@@ -23,8 +24,9 @@ export function adaptTuringTexts(inputs){
  main=once(main,'  const error = saveSpeedPreference(localStorage, speed);','  const error = hubCompatibility.speedSave(() => saveSpeedPreference(hubCompatibility.storage, speed));');
  main=once(main,'byId("exportProject").addEventListener("click", () => requestDownload("turing-machine-project.json", JSON.stringify(collectProject(), null, 2), "application/json"));','byId("exportProject").addEventListener("click", () => hubCompatibility.compatibleExport());');
  main=once(main,'byId("clear").addEventListener("click", async () => {\n  try { await saveArchive({ kind: "project", title: "清空前的实验台草稿", content: JSON.stringify(collectProject()) }, "清空前备份"); }','byId("clear").addEventListener("click", async () => {\n  if (!hubCompatibility.protectDraftReplacement()) return;\n  try { await saveArchive({ kind: "project", title: "清空前的实验台草稿", content: JSON.stringify(collectProject()) }, "清空前备份"); }');
- main=once(main,'    fillProject({ ...project, speed: Number(value("speed")) });','    if (!fillProject({ ...project, speed: Number(value("speed")) })) return;');
- main=twice(main,'  fillProject({ ...example, rules: exampleSource(example, value("exampleSourceStyle") as ExampleSourceStyle) });','  if (!fillProject({ ...example, rules: exampleSource(example, value("exampleSourceStyle") as ExampleSourceStyle) })) return;','example guard');
+ main=once(main,'        fillProject(project, false);','        if (!fillProject(project, false)) return false;');
+ main=once(main,'    fillProject(target, false);','    if (!fillProject(target, false)) return;');
+ main=once(main,'  fillProject({ ...example, rules: exampleSource(example, value("exampleSourceStyle") as ExampleSourceStyle) });','  if (!fillProject({ ...example, rules: exampleSource(example, value("exampleSourceStyle") as ExampleSourceStyle) })) return;');
  const start=main.indexOf('byId("fileInput").addEventListener("change", async () => {'),end=main.indexOf('byId("exportLog").addEventListener',start);if(start<0||end<=start)throw Error('Reviewed Turing file handler changed');
  main=main.slice(0,start)+`byId("fileInput").addEventListener("change", async () => {
   const input = byId<HTMLInputElement>("fileInput"), file = input.files?.[0]; input.value = "";
@@ -32,14 +34,19 @@ export function adaptTuringTexts(inputs){
 });
 `+main.slice(end);
  main=once(main,'    fillProject(project);','    if (!fillProject(project)) return;');
- main=once(main,'    fillProject(compiled.project);','    if (!fillProject(compiled.project)) return;');
- main=once(main,'    pause();\n    const previous = collectProject();\n    fillProject({ ...previous, ...data, format: "turing-machine-simulator", version: 1 } as ProjectData);','    if (!hubCompatibility.protectDraftReplacement()) return;\n    pause();\n    const previous = collectProject();\n    if (!fillProject({ ...previous, ...data, format: "turing-machine-simulator", version: 1 } as ProjectData)) return;');
+ main=once(main,'    fillProject({ ...previous, ...data, campaignLevelId: typeof data.campaignLevelId === "string" ? data.campaignLevelId : undefined, format: "turing-machine-simulator", version: 1 } as ProjectData, false);','    if (!fillProject({ ...previous, ...data, campaignLevelId: typeof data.campaignLevelId === "string" ? data.campaignLevelId : undefined, format: "turing-machine-simulator", version: 1 } as ProjectData, false)) return;');
  main=once(main,'    saveEditorDraft(localStorage, Object.fromEntries(editorFields.map(field => [field, value(field)])) as ReturnType<typeof loadEditorDraft> & object);','    hubCompatibility.saveDraft(collectProject());');
- const tail='const savedProject = loadProject(localStorage, STORAGE_KEY) ?? defaultProject;\nconst editorDraft = loadEditorDraft(localStorage);\nconst restoredProject = { ...savedProject, ...editorDraft, speed: loadSpeedPreference(localStorage) ?? savedProject.speed };\nfillProject(migrateLambdaInput(migrateUnaryExample(restoredProject)));';
+ main=once(main,'localStorage.setItem(ORIGIN_KEY, currentOriginLevelId)','hubCompatibility.storage.setItem(ORIGIN_KEY, currentOriginLevelId)');
+ main=once(main,'localStorage.removeItem(ORIGIN_KEY)','hubCompatibility.storage.removeItem(ORIGIN_KEY)');
+ main=once(main,'localStorage.setItem(PREVIOUS_PROJECT_KEY, entry.id)','hubCompatibility.storage.setItem(PREVIOUS_PROJECT_KEY, entry.id)');
+ main=once(main,'localStorage.getItem(PREVIOUS_PROJECT_KEY)','hubCompatibility.storage.getItem(PREVIOUS_PROJECT_KEY)');
+ const tail='const savedProject = loadProject(localStorage, STORAGE_KEY) ?? defaultProject;\nconst editorDraft = loadEditorDraft(localStorage);\nconst restoredProject = { ...savedProject, ...editorDraft, speed: loadSpeedPreference(localStorage) ?? savedProject.speed };\nlet savedOrigin: string | undefined;\ntry { savedOrigin = localStorage.getItem(ORIGIN_KEY) ?? undefined; } catch { /* Local storage may be unavailable. */ }\nfillProject(migrateLambdaInput(migrateUnaryExample({ ...restoredProject, campaignLevelId: restoredProject.campaignLevelId ?? savedOrigin })), false);';
  main=once(main,tail,`hubCompatibility.mount({ getProject: collectProject, applyProject: (project: ProjectData) => { if (!fillProject(project)) return false; createMachine(); return true; }, pause, download: (name: string, text: string, type: string) => { const anchor = document.createElement("a"); anchor.href = URL.createObjectURL(new Blob([text], { type })); anchor.download = name; anchor.click(); setTimeout(() => URL.revokeObjectURL(anchor.href), 0); } });
 void hubCompatibility.start((savedProject: ProjectData) => {
   const restoredProject = { ...savedProject, ...hubCompatibility.readDraft(), speed: loadSpeedPreference(hubCompatibility.storage) ?? savedProject.speed };
-  fillProject(migrateLambdaInput(migrateUnaryExample(restoredProject)));
+  let savedOrigin: string | undefined;
+  try { savedOrigin = hubCompatibility.storage.getItem(ORIGIN_KEY) ?? undefined; } catch { /* The full project remains available. */ }
+  fillProject(migrateLambdaInput(migrateUnaryExample({ ...restoredProject, campaignLevelId: restoredProject.campaignLevelId ?? savedOrigin })), false);
   createMachine();
   hubCompatibility.ready = true;
   hubCompatibility.save(collectProject());

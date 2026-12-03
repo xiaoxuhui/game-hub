@@ -7,6 +7,7 @@ const lambda_local_1 = require("./lambda-local.cjs");
 const brainfuck_1 = require("./brainfuck.cjs");
 const universal_machine_1 = require("./universal-machine.cjs");
 const symbol_annotations_1 = require("./symbol-annotations.cjs");
+const decimal_sequence_output_1 = require("./decimal-sequence-output.cjs");
 function tapeOutput(tape) {
     const entries = tape.entries();
     if (!entries.length)
@@ -34,6 +35,11 @@ function verifyCampaignCases(cases, maxSteps, definition, progress) {
         }
         let actualOutput = "", goalPassed = false;
         switch (testCase.mode ?? "tape") {
+            case "decimal-sequence-prefix": {
+                actualOutput = (0, decimal_sequence_output_1.readDecimalSequenceOutput)(machine.tape).join("|");
+                goalPassed = actualOutput === testCase.expectedOutput || actualOutput.startsWith(`${testCase.expectedOutput}|`);
+                break;
+            }
             case "status":
                 actualOutput = statusText[reason];
                 goalPassed = actualOutput === testCase.expectedOutput;
@@ -58,9 +64,9 @@ function verifyCampaignCases(cases, maxSteps, definition, progress) {
                 break;
             }
             case "universal": {
-                const decoded = testCase.alphabet && (0, universal_machine_1.readUniversalResult)(machine.tape, testCase.alphabet);
+                const decoded = (0, universal_machine_1.readUniversalResult)(machine.tape, testCase.alphabet, testCase.input);
                 const labels = { H: "停止", A: "接受", J: "拒绝", M: "缺少规则", B: "达到上限" };
-                actualOutput = decoded ? `${decoded.output}（${labels[decoded.reason] ?? decoded.reason}）` : "无法解码模拟结果";
+                actualOutput = decoded ? decoded.formatted !== undefined ? decoded.formatted : `${decoded.output}（${labels[decoded.reason] ?? decoded.reason}）` : "无法解码模拟结果";
                 goalPassed = actualOutput === testCase.expectedOutput;
                 break;
             }

@@ -20,10 +20,10 @@
       "releaseNotes": "修复通关星数显示后未及时保存的问题；沿用原存档格式与存储合同，完整 MIT 许可随包。"
     },
     "turing": {
-      "contentCode": 6,
-      "sourceRevision": "30059052f3e2b2ea6578b6f646d50026478b935a",
+      "contentCode": 7,
+      "sourceRevision": "e9cf247ef6b6a745f7ca1b133c06e8993c2ddce9",
       "storageContract": "turing-baseline-v1",
-      "releaseNotes": "新增本地存档（IndexedDB 历史副本，可查看源码、恢复、批量下载与导入旧备份），独立关卡页扩到 78 关并按 15 类主题分组筛选，BF 面板补齐八条指令与示例，原理页改为四段讲解；存档契约不变，兼容已有项目与旧备份。"
+      "releaseNotes": "保护旧关卡草稿与实验台原文，改进图灵机示例、关卡和模拟功能；兼容既有项目与旧版存档。"
     }
   }
 }

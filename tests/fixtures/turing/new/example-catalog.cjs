@@ -11,6 +11,8 @@ const lambda_example_1 = require("./lambda-example.cjs");
 const binary_examples_1 = require("./binary-examples.cjs");
 const unary_state_names_1 = require("./unary-state-names.cjs");
 const brainfuck_1 = require("./brainfuck.cjs");
+const sequence_examples_1 = require("./sequence-examples.cjs");
+const universal_machine_1 = require("./universal-machine.cjs");
 const exampleDefinitions = {
     ...function_examples_1.functionExamples,
     binary: {
@@ -41,9 +43,11 @@ const exampleDefinitions = {
     ...binary_examples_1.binaryExamples,
     lambda: lambda_example_1.lambdaExample,
     brainfuck: (0, brainfuck_1.makeBrainfuckProject)(brainfuck_1.bfPresets.letter.source),
+    universal: (0, universal_machine_1.makeUniversalTextProject)(),
     ...hyperoperation_examples_1.hyperoperationExamples,
     ...inverse_operation_examples_1.inverseOperationExamples,
     ...conjecture_examples_1.conjectureExamples,
+    ...sequence_examples_1.sequenceExamples,
 };
 exports.builtinExamples = Object.fromEntries(Object.entries(exampleDefinitions).map(([id, project]) => {
     const variant = project.category === "一进制运算"

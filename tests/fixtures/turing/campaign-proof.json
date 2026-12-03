@@ -11,19 +11,27 @@
     },
     {
       "kind": "new",
-      "revision": "30059052f3e2b2ea6578b6f646d50026478b935a",
+      "revision": "e9cf247ef6b6a745f7ca1b133c06e8993c2ddce9",
       "path": "src/campaign.ts",
-      "sourceSha256": "4b4419696809c5831e4df99006ce2a8752c16aafd25798fe783da540456b99e9",
+      "sourceSha256": "df43cab19fcb613498b1c26dc243a55b8d231f7d990627771e6ad79f6635bf03",
       "fixture": "new/campaign.cjs",
-      "compiledSha256": "80ad0342a3f0d1538580081ebb9ebb7e4a407028c6f2729cc3a8af8209aaaf96"
+      "compiledSha256": "f701967cb4ead79b58672e96b22ab987cc58b1fc3de48489f4b0ed5b55ddd87c"
     },
     {
       "kind": "new",
-      "revision": "30059052f3e2b2ea6578b6f646d50026478b935a",
+      "revision": "e9cf247ef6b6a745f7ca1b133c06e8993c2ddce9",
       "path": "src/campaign-backup.ts",
       "sourceSha256": "32c2cec6db608182fb01753f741d0243440d0434fd5273576b5cfceb36f694b3",
       "fixture": "new/campaign-backup.cjs",
       "compiledSha256": "f1195b60efcc1a01414d2d26690f92f59957e4268452f1277cbbf63a538d4fc6"
+    },
+    {
+      "kind": "new",
+      "revision": "e9cf247ef6b6a745f7ca1b133c06e8993c2ddce9",
+      "path": "src/campaign-preservation.ts",
+      "sourceSha256": "080f174523098ddb187c16c4419cc7d62dc940fcac62c4c7e275006f7cd06a94",
+      "fixture": "new/campaign-preservation.cjs",
+      "compiledSha256": "bd9ebdb5011d1683e8f92e634d3e6345a7a23c5d8beee55cce4ea9b6964fc563"
     }
   ],
   "closure": [
@@ -50,7 +58,12 @@
     {
       "path": "src/campaign-from-examples.ts",
       "fixture": "new/campaign-from-examples.cjs",
-      "sha256": "268c742f17ac035f417e8f0d0ba4e7d03207c3425476a85342a57d3e0c80dd2d"
+      "sha256": "bd1029091a3fb3f38f551ed6a50179336b910286e1dfcd5c1b966b12c3d372ef"
+    },
+    {
+      "path": "src/campaign-keyboard.ts",
+      "fixture": "new/campaign-keyboard.cjs",
+      "sha256": "be0725c94bc3e38d6ee257ba3c57bb2a34fa55eb3b020c0b36c5cc035d5d2029"
     },
     {
       "path": "src/campaign-limits.ts",
@@ -58,9 +71,24 @@
       "sha256": "3ec0e5ff12e2a5aaeca18219a2598c23959ae2b33f777c6d1b84da9204da04c6"
     },
     {
+      "path": "src/campaign-order.ts",
+      "fixture": "new/campaign-order.cjs",
+      "sha256": "f2c1411ca79c64fcf073f93fc9ba364e59aaf4659ecd2dd649f922e946051d61"
+    },
+    {
+      "path": "src/campaign-terminals.ts",
+      "fixture": "new/campaign-terminals.cjs",
+      "sha256": "3a1e9f714b369d43a1a3cbd1b76a99ddad410e78cc6564b784de3d3ff6307d3a"
+    },
+    {
+      "path": "src/campaign-topics.ts",
+      "fixture": "new/campaign-topics.cjs",
+      "sha256": "197b321da58d6ba619ccc993ada89f491ef7836bf1c5e461a43aae05ed0f475d"
+    },
+    {
       "path": "src/campaign-verification.ts",
       "fixture": "new/campaign-verification.cjs",
-      "sha256": "8340dd5b11d5a4ca7c0affa02b9ebf03f09b90becb24e47cdae3ad132571c893"
+      "sha256": "536aeb17127e76005ebdd61aedd7f4f4fc053150f1c4e9ce548e4a949fa02e9d"
     },
     {
       "path": "src/conjecture-examples.ts",
@@ -73,14 +101,19 @@
       "sha256": "29415cf0f7ce71ee24878a589928c4114ed7675f7438fc011073874637410e42"
     },
     {
+      "path": "src/decimal-sequence-output.ts",
+      "fixture": "new/decimal-sequence-output.cjs",
+      "sha256": "f1b3a7a0c96ebd96f8bdfc99415b2230382c9ead7f7e79f277a13fc93d95b0f6"
+    },
+    {
       "path": "src/example-catalog.ts",
       "fixture": "new/example-catalog.cjs",
-      "sha256": "8528e75e301ceaf5fa626fbd417ffe97ab828f395433a47940a4e9528d402e6c"
+      "sha256": "e4bccec63470cdaf275a804dbfa10fd21d228690ab4da79119523e004cb8bc58"
     },
     {
       "path": "src/example-learning.ts",
       "fixture": "new/example-learning.cjs",
-      "sha256": "b742ccdbb447c4a09b365a872610eeaa2fc5dd1c7a3180337cef99bd0d413707"
+      "sha256": "b972a9cc53d9418ad61c4b01830149109e1765cf2d55c9377628e0c57cd6585c"
     },
     {
       "path": "src/example-level-links.ts",
@@ -88,9 +121,14 @@
       "sha256": "e350229052f569a7e72f39c2c88a3264e24d7d8a7db233c0484c85b9512a3715"
     },
     {
+      "path": "src/fibonacci-decimal.ts",
+      "fixture": "new/fibonacci-decimal.cjs",
+      "sha256": "c4413c2f17ff93c25b2d08cbc062a845ff20a12ca9479a653b7b0247f3224493"
+    },
+    {
       "path": "src/function-examples.ts",
       "fixture": "new/function-examples.cjs",
-      "sha256": "cd90da1a3d7686539f4ae86bfe1a5e75b77ff6ac7e2bac51c0c0f568009a3e64"
+      "sha256": "4e6eabf3c1163521457fd90999c234e375e41ddc5b12d1b7cc01c900f4e019f2"
     },
     {
       "path": "src/function-parameters.ts",
@@ -100,7 +138,7 @@
     {
       "path": "src/gijswijt-tm.ts",
       "fixture": "new/gijswijt-tm.cjs",
-      "sha256": "6ccd9724af86a45562431b8ac61ed86f343de7e1cd8bef70baadaa346074e69c"
+      "sha256": "645e62d7bdec5b960db8a8c3e077ce2cbc9b479b349a3299f687861880c5e98a"
     },
     {
       "path": "src/hyperoperation-examples.ts",
@@ -145,17 +183,22 @@
     {
       "path": "src/rule-format.ts",
       "fixture": "new/rule-format.cjs",
-      "sha256": "eb42e60998f3fcc0206189942bde11c1c40c7836c886dfbce956438331a7750e"
+      "sha256": "2cca07397ac6bf05d98dc167d7795f719f27fce2f68c560470c33ab6878cea5f"
     },
     {
       "path": "src/rule-functions.ts",
       "fixture": "new/rule-functions.cjs",
-      "sha256": "0257dee3382257bd50be929dfbaa2b03e00d125d836731cd173128ec61a09084"
+      "sha256": "89b880c310d60d4911691c1881ad6e1de1cd126987f0201d8a4568e70ddf781f"
     },
     {
       "path": "src/rule-guide.ts",
       "fixture": "new/rule-guide.cjs",
       "sha256": "c5f5ce5885956117f10c4dee0ba84dac7565b0011facc98ec0ea2964ae52c10d"
+    },
+    {
+      "path": "src/sequence-examples.ts",
+      "fixture": "new/sequence-examples.cjs",
+      "sha256": "0d5ce53eab488d234f08ff630b743a29dce7724eaab93e09711f66b25c6028a3"
     },
     {
       "path": "src/symbol-annotations.ts",
@@ -165,7 +208,7 @@
     {
       "path": "src/tape-stack-program.ts",
       "fixture": "new/tape-stack-program.cjs",
-      "sha256": "ddd57b89efb11af9abf511409698d303bc193b55bb1fdb20a84e1e21d63effc4"
+      "sha256": "a1caa643560dd5df80fe2a893d25132f51219b0b41d84617bd687efee4a7d297"
     },
     {
       "path": "src/unary-examples.ts",
@@ -180,12 +223,17 @@
     {
       "path": "src/universal-machine.ts",
       "fixture": "new/universal-machine.cjs",
-      "sha256": "b97e31c327f8fc975334642b8250e961d8add9a6c46d805a4db391ce18e14e66"
+      "sha256": "133ce1d1b071882a174fb28a344cff5bf2335faf4e7ab28fa70368fbf9aabade"
     },
     {
       "path": "src/universal-tape.ts",
       "fixture": "new/universal-tape.cjs",
-      "sha256": "b9cc38a99525dcc25c575d6c44264141f1e39b6a960430236a23e4dde84f0ab2"
+      "sha256": "04117ca6cfdfe8b80f8212ab4710f8f11c14da0f3c2849e8978c55effacb663e"
+    },
+    {
+      "path": "src/universal-text-io.ts",
+      "fixture": "new/universal-text-io.cjs",
+      "sha256": "d9aae327a492874cf4443b4e24d8646cf0a1f09c09b5de127ae278d28684d92e"
     }
   ]
 }

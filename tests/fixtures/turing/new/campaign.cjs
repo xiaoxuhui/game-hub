@@ -1,6 +1,10 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.campaignLevels = exports.coreCampaignLevels = exports.campaignSections = exports.tapeOutput = void 0;
+exports.coreCampaignLevels = exports.campaignLevels = exports.campaignSections = exports.tapeOutput = void 0;
+exports.normalizeCampaignTerminals = normalizeCampaignTerminals;
+exports.campaignMigrationConflict = campaignMigrationConflict;
+exports.normalizeCampaignSource = normalizeCampaignSource;
+exports.nextCampaignLevel = nextCampaignLevel;
 exports.verifyLevel = verifyLevel;
 exports.emptyCampaignProgress = emptyCampaignProgress;
 exports.normalizeCampaignDraft = normalizeCampaignDraft;
@@ -17,6 +21,10 @@ const campaign_extra_1 = require("./campaign-extra.cjs");
 const campaign_from_examples_1 = require("./campaign-from-examples.cjs");
 const rule_format_1 = require("./rule-format.cjs");
 const campaign_limits_1 = require("./campaign-limits.cjs");
+const campaign_topics_1 = require("./campaign-topics.cjs");
+const campaign_terminals_1 = require("./campaign-terminals.cjs");
+const campaign_keyboard_1 = require("./campaign-keyboard.cjs");
+const example_catalog_1 = require("./example-catalog.cjs");
 exports.campaignSections = [
     { id: "tutorial", title: "教程", description: "规则、位权、进位、借位与函数；一步一个新概念" },
     { id: "challenge", title: "闯关", description: "复制与复用函数，组合一进制和二进制四则运算" },
@@ -338,14 +346,72 @@ const additionsBefore = {
     "turn-back": ["binary-place-zero", "binary-place-one"],
     "binary-increment": ["binary-carry-local", "binary-carry-chain", "binary-borrow-local", "binary-borrow-chain", "binary-parity-bit", "binary-shift-right"],
 };
-exports.coreCampaignLevels = exports.campaignSections.flatMap(section => [
+const legacyCoreLevels = exports.campaignSections.flatMap(section => [
     ...originalCampaignLevels.filter(level => level.section === section.id),
     ...campaign_advanced_1.advancedCampaignLevels.filter(level => level.section === section.id),
 ].flatMap(level => [...(additionsBefore[level.id] ?? []).map(id => campaign_extra_1.extraCampaignLevels.find(item => item.id === id)), level]).concat(campaign_extra_1.extraCampaignLevels.filter(level => level.section === section.id && !Object.values(additionsBefore).flat().includes(level.id)))).map((level, index) => ({ ...level, title: `第 ${index + 1} 关 · ${level.title.replace(/^第 \d+ 关 · /, "")}`, starter: { ...level.starter, rules: (0, rule_format_1.compactRuleArrows)(level.starter.rules) } }));
-exports.campaignLevels = exports.campaignSections.flatMap(section => [
-    ...exports.coreCampaignLevels.filter(level => level.section === section.id),
-    ...campaign_from_examples_1.exampleCampaignLevels.filter(level => level.section === section.id),
-]).map((level, index) => ({ ...level, title: `第 ${index + 1} 关 · ${level.title.replace(/^第 \d+ 关 · /, "")}` }));
+const orderedCampaignLevels = (0, campaign_topics_1.orderCampaignLevels)([
+    ...legacyCoreLevels, ...campaign_from_examples_1.exampleCampaignLevels,
+]);
+const terminalNamesByLevel = new Map(orderedCampaignLevels.map(level => [level.id, (0, campaign_terminals_1.campaignTerminalNames)(level.starter)]));
+const keyboardNamesByLevel = new Map(orderedCampaignLevels.map(level => [level.id, (0, campaign_keyboard_1.campaignKeyboardNames)(level.starter, level.sourceExampleId && example_catalog_1.builtinExamples[level.sourceExampleId] ? example_catalog_1.builtinExamples[level.sourceExampleId].rules : level.starter.rules)]));
+function normalizeCampaignTerminals(levelId, source) {
+    const names = terminalNamesByLevel.get(levelId);
+    return names ? (0, campaign_terminals_1.renameCampaignTerminalSource)(source, names) : source;
+}
+/** Never merge distinct symbols or identifiers in an older user's draft. */
+function campaignMigrationConflict(levelId, source) {
+    const keyboard = keyboardNamesByLevel.get(levelId);
+    if (keyboard && keyboard.oldBlank !== keyboard.blank && source.includes(keyboard.oldBlank) && source.includes(keyboard.blank)) {
+        return `旧空白符 ${keyboard.oldBlank} 与草稿中的 ${keyboard.blank} 可能代表不同符号；原草稿已保留，请先导出备份并手动处理。`;
+    }
+    const tokens = new Set(source.match(/[\p{L}\p{N}_]+/gu) ?? []);
+    const stateTokens = new Set(source.replace(/,\s*[LRN]\s*(?=(?:#.*)?$)/gm, '').match(/[\p{L}\p{N}_]+/gu) ?? []);
+    for (const [from, to] of terminalNamesByLevel.get(levelId) ?? []) {
+        if (from !== to && stateTokens.has(from) && stateTokens.has(to))
+            return `旧状态 ${from} 与草稿中的 ${to} 可能不同；原草稿已保留，请先导出备份并手动处理。`;
+    }
+    for (const [from, to] of keyboard?.identifiers ?? []) {
+        if (from !== to && tokens.has(from) && tokens.has(to))
+            return `旧名称 ${from} 与草稿中的 ${to} 可能不同；原草稿已保留，请先导出备份并手动处理。`;
+    }
+    return null;
+}
+function normalizeCampaignSource(levelId, source) {
+    const normalized = normalizeCampaignTerminals(levelId, source);
+    const names = keyboardNamesByLevel.get(levelId);
+    return names ? (0, campaign_keyboard_1.keyboardCampaignSource)(normalized, names) : normalized;
+}
+exports.campaignLevels = orderedCampaignLevels.map((level, index) => {
+    const names = terminalNamesByLevel.get(level.id);
+    const keyboard = keyboardNamesByLevel.get(level.id);
+    const text = (value) => (0, campaign_keyboard_1.keyboardCampaignText)((0, campaign_terminals_1.renameCampaignTerminalText)(value, names), keyboard);
+    return {
+        ...level, title: `第 ${index + 1} 关 · ${level.title.replace(/^第 \d+ 关 · /, "")}`,
+        objective: text(level.objective), concept: text(level.concept),
+        starter: { ...(0, campaign_keyboard_1.keyboardCampaignProject)((0, campaign_terminals_1.shortCampaignProject)(level.starter), keyboard),
+            description: text(level.starter.description), rules: normalizeCampaignSource(level.id, level.starter.rules),
+        },
+        cases: level.cases.map(item => ({ ...item,
+            input: item.input.replaceAll(keyboard.oldBlank, keyboard.blank),
+            expectedOutput: item.expectedOutput.replaceAll(keyboard.oldBlank, keyboard.blank),
+        })),
+        lesson: { ...level.lesson, explanation: text(level.lesson.explanation), steps: level.lesson.steps.map(text),
+            syntax: [`空白符：${keyboard.blank}；H = 停止，T = 接受，F = 拒绝。`,
+                ...[...keyboard.identifiers].filter(([, short]) => short.startsWith("f")).map(([from, to]) => `函数 ${to}：原名“${from}”。`), ...level.lesson.syntax.map(text)],
+            workedExample: level.lesson.workedExample && { ...level.lesson.workedExample, stages: level.lesson.workedExample.stages.map(text) },
+            implementationGuide: level.lesson.implementationGuide && { ...level.lesson.implementationGuide,
+                tape: text(level.lesson.implementationGuide.tape), steps: level.lesson.implementationGuide.steps.map(text), checkpoints: level.lesson.implementationGuide.checkpoints.map(text),
+            },
+        },
+    };
+});
+const coreIds = new Set(legacyCoreLevels.map(level => level.id));
+exports.coreCampaignLevels = exports.campaignLevels.filter(level => coreIds.has(level.id));
+function nextCampaignLevel(levelId) {
+    const index = exports.campaignLevels.findIndex(level => level.id === levelId);
+    return index < 0 ? undefined : exports.campaignLevels[index + 1];
+}
 function verifyLevel(level, definition) {
     return (0, campaign_verification_1.verifyCampaignCases)(level.cases, level.maxSteps, definition);
 }
@@ -353,7 +419,9 @@ function emptyCampaignProgress() {
     return { version: 1, completedLevelIds: [], drafts: {} };
 }
 function normalizeCampaignDraft(levelId, source) {
-    const compact = (0, rule_format_1.compactRuleArrows)(source);
+    if (campaignMigrationConflict(levelId, source))
+        return source;
+    const compact = normalizeCampaignSource(levelId, (0, rule_format_1.compactRuleArrows)(source));
     const previous = levelId === "function-ret" ? "next" : levelId === "function-conditional" ? "after" : null;
     if (!previous || /^done,/m.test(compact))
         return compact;
@@ -372,7 +440,7 @@ function normalizeCampaignProgress(value) {
     const known = new Set(exports.campaignLevels.map((level) => level.id));
     const completedLevelIds = [...new Set(candidate.completedLevelIds.filter((id) => typeof id === "string" && known.has(id)))];
     const drafts = typeof candidate.drafts === "object" && candidate.drafts !== null
-        ? Object.fromEntries(Object.entries(candidate.drafts).filter(([id, draft]) => known.has(id) && typeof draft === "string" && draft.length <= campaign_limits_1.MAX_CAMPAIGN_DRAFT_LENGTH).map(([id, draft]) => [id, normalizeCampaignDraft(id, draft)]))
+        ? Object.fromEntries(Object.entries(candidate.drafts).filter(([id, draft]) => known.has(id) && typeof draft === "string" && draft.length <= campaign_limits_1.MAX_CAMPAIGN_DRAFT_LENGTH))
         : {};
     return { version: 1, completedLevelIds, drafts };
 }
