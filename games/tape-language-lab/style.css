@@ -72,3 +72,11 @@
 #converted-result p, #conversion-verdict { font-size: 14px; line-height: 1.7; }
 @media (max-width: 640px) { .conversion-comparison { grid-template-columns: 1fr; } }
 #source, #converted-program, #native-source { white-space: pre; overflow-wrap: normal; }
+.conversion-principles { font-size: 14px; line-height: 1.8; }
+.conversion-principles p { margin: 12px 0; }
+.conversion-principles ol { padding-left: 22px; }
+.conversion-principles li + li { margin-top: 10px; }
+.conversion-principles code { overflow-wrap: anywhere; }
+#input-request-mode-label { display: grid; gap: 8px; margin-bottom: 14px; }
+#input-request-mode { width: 100%; font-size: 14px; }
+#input-request-encoding-note { font-size: 14px; line-height: 1.6; color: var(--muted); }

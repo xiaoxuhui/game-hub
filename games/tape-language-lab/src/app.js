@@ -1,5 +1,5 @@
-import { TapeMachine, LANGUAGES, DEFAULT_TM_STATES, LIMITS, compile, validateProject, cellModulus, valueRange, nativeCode, convertProgram, conversionBinding, executionResult, verifyConversion } from './machine.js?v=20261204-tape-right';
-import { EXAMPLES } from './examples.js?v=20261204-tape-right';
+import { TapeMachine, LANGUAGES, DEFAULT_TM_STATES, LIMITS, compile, validateProject, cellModulus, valueRange, nativeCode, convertProgram, conversionBinding, executionResult, verifyConversion } from './machine.js?v=20261204-tape-input';
+import { EXAMPLES } from './examples.js?v=20261204-tape-input';
 
 const $ = id => document.getElementById(id);
 const STORAGE = 'tape-language-lab.projects.v1';
@@ -16,6 +16,7 @@ let language = 'bf', machine = null, running = false, frame = 0, lastTime = 0, c
 let follow = true, center = 0, outputMode = 'text', state = 'ready', syntaxError = null, outputSize = -1;
 let saveIssue = '';
 let resumeAfterInput = 'step';
+let askInputMode = 'decimal';
 let convertedCode = null;
 let crossConversion = null;
 let activeConversion = null, conversionController = null, resultViewMachine = null;
@@ -42,6 +43,8 @@ function project() {
     settings.tmStates = Object.fromEntries(Object.keys(DEFAULT_TM_STATES).map(role => [role, $(`tm-${role}`).value.trim()]));
     settings.blankSymbol = $('tm-blank').value.trim();
   }
+  if (language === 'pdouble') settings.askInputMode = askInputMode;
+  if ($('initial-tape-start').value.trim() !== '') settings.initialTapeStart = Number($('initial-tape-start').value);
   if (activeConversion?.binding === conversionBinding(settings)) settings.conversion = activeConversion;
   return settings;
 }
@@ -112,12 +115,14 @@ const tmCommands = [
 const tmOutcomes = { halt: '停机', accept: '接受', reject: '拒绝', 'no-rule': '无匹配规则' };
 function applyProject(value) {
   language = value.language;
+  askInputMode = language === 'pdouble' ? value.askInputMode ?? 'decimal' : 'decimal';
   activeConversion = value.conversion ?? null;
   const target = $('conversion-target'), previousTarget = target.value;
   target.replaceChildren(...Object.entries(conversionLanguages)
     .filter(([name]) => name !== language).map(([name, label]) => new Option(label, name)));
   if ([...target.options].some(option => option.value === previousTarget)) target.value = previousTarget;
   $('source').value = value.source; $('input').value = value.input; $('initial-tape').value = value.initialTape;
+  $('initial-tape-start').value = value.initialTapeStart ?? '';
   $('input-mode').value = value.inputMode; $('symbols').value = value.symbols ?? 2;
   $('cell-bits').value = String(value.cellBits ?? 8);
   $('signed-cells').checked = value.signedCells ?? false;
@@ -145,8 +150,6 @@ function applyProject(value) {
   $('tm-help').hidden = !isTm;
   $('tm-settings').hidden = !isTm;
   $('editor-hint').textContent = isTm ? '每行一条规则，字段可用空格或逗号分隔。行首或规则写完后的 # 开始注释。' : isP ? '使用 λ R ( )；输入扩展为 ,；可点上方插入 λ。' : '仅执行 > < + - . , [ ]，其余字符忽略。';
-  const tapePositionHint = isTm ? '第一项放在 0 号格，留空时整条纸带使用设定的空白符号。' : '最后一项放在 0 号格，留空则全为 0。';
-  $('initial-tape-hint').textContent = `用空格或逗号分隔${isTm ? '符号' : '数字'}，可以混用。${tapePositionHint}读写头从 0 号格出发。`;
   $('initial-tape').placeholder = isTm ? '例如 红蓝, A01 🔴🔵' : '例如 1 0 1 或 1,0,1';
   $('tape-direction').textContent = '← 向两侧按需延伸 →';
   $('bf-io').hidden = language !== 'bf'; $('pdouble-result').hidden = language === 'bf';
@@ -346,6 +349,9 @@ function renderOutput() {
   }
 }
 function render() {
+  const start = $('initial-tape-start').value.trim();
+  const positionHint = start !== '' ? `第一项放在 ${start} 号格，后续项按编号递增。` : language === 'tm' ? '默认第一项放在 0 号格。' : '默认最后一项放在 0 号格。';
+  $('initial-tape-hint').textContent = `用空格或逗号分隔${language === 'tm' ? '符号' : '数字'}，可以混用。${positionHint}读写头从 0 号格出发。`;
   const bits = Number($('cell-bits').value), symbols = Number($('symbols').value);
   const isTm = language === 'tm';
   const signed = language === 'bf' && $('signed-cells').checked;
@@ -442,12 +448,26 @@ $('speed-unlimited').addEventListener('change', () => {
   if ($('speed-unlimited').checked) { $('speed').setAttribute('aria-invalid', 'false'); $('speed-hint').textContent = '不限速运行。填写数字并确认，可切回指定速度。'; commitSpeed('turbo'); }
   else if (!commitTypedSpeed()) $('speed-unlimited').checked = speedSetting === 'turbo';
 });
+function renderInputRequest() {
+  const mode = language === 'pdouble' ? askInputMode : 'decimal';
+  const { minimum, maximum } = valueRange(machine.modulus, machine.signedCells);
+  $('input-request-mode-label').hidden = language !== 'pdouble';
+  $('input-request-mode').value = mode;
+  const formats = {
+    decimal: ['输入数字', machine.signedCells ? '例如 -3,0,10' : maximum >= 255 ? '例如 3,72,255' : maximum >= 3 ? '例如 1,2,3' : '例如 1,0,1', `请输入 ${minimum}～${maximum} 的整数，多个数字用逗号或空格分隔。`],
+    text: ['输入文字', '例如 你好，纸带！🙂', '文字按 UTF-8 字节读取，例如“你”是 228、189、160，需要三次输入指令。字母表大小为 256 时可容纳任意字节。'],
+    hex: ['输入 HEX 字节', '例如 E4 BD A0', '每个字节写两位十六进制，用空格分隔；E4 BD A0 与 UTF-8 文字“你”的字节相同。']
+  };
+  const [label, placeholder, note] = formats[mode];
+  $('input-request-label').textContent = label; $('input-request').placeholder = placeholder;
+  $('input-request-encoding-note').textContent = note;
+  $('input-dialog-hint').textContent = `输入队列中的值将由后续 , 指令依次读取，用完后再次询问。当前可写入范围：${minimum}～${maximum}。`;
+}
 function requestInput(resume) {
   pause(); resumeAfterInput = resume; state = 'waiting';
   $('input-dialog-title').textContent = `${language === 'bf' ? 'BF' : 'P′′'} 等待输入`;
-  const { minimum, maximum } = valueRange(machine.modulus, machine.signedCells);
-  $('input-dialog-hint').textContent = `请输入 ${minimum}～${maximum} 的十进制整数。多个数字用逗号分隔，后续输入指令依次读取；用完后再次询问。`;
-  $('input-request').value = ''; $('input-request').placeholder = machine.signedCells ? '例如 -3,0,10' : machine.modulus > 3 ? '例如 3,72,255' : '例如 1,0,1';
+  renderInputRequest();
+  $('input-request').value = '';
   $('input-error').textContent = '';
   render(); if (!$('input-dialog').open) $('input-dialog').showModal(); $('input-request').focus();
 }
@@ -463,8 +483,13 @@ function resumeInput() {
 $('input-form').addEventListener('submit', event => {
   event.preventDefault();
   if (!machine?.waitingForInput) return;
-  try { machine.provideInput($('input-request').value); resumeInput(); }
+  try { machine.provideInput($('input-request').value, language === 'pdouble' ? askInputMode : 'decimal'); resumeInput(); }
   catch (error) { $('input-error').textContent = error.message; }
+});
+$('input-request-mode').addEventListener('change', () => {
+  if (language !== 'pdouble' || !machine?.waitingForInput) return;
+  askInputMode = $('input-request-mode').value;
+  $('input-error').textContent = ''; renderInputRequest(); persist();
 });
 $('input-end').addEventListener('click', () => { if (machine?.waitingForInput) { machine.finishInput(); resumeInput(); } });
 $('input-cancel').addEventListener('click', () => { $('input-dialog').close(); render(); });
@@ -479,7 +504,11 @@ $('step').addEventListener('click', () => {
   render();
 });
 $('reset').addEventListener('click', () => { message(); createMachine(true); });
-for (const id of ['source', 'input', 'initial-tape', 'symbols', 'tm-blank', 'cell-bits', 'signed-cells', 'functions-enabled', 'input-mode', 'input-policy']) $(id).addEventListener(['input-mode', 'input-policy', 'cell-bits', 'signed-cells', 'functions-enabled'].includes(id) ? 'change' : 'input', () => { message(); createMachine(); persist(); });
+for (const id of ['source', 'input', 'initial-tape', 'initial-tape-start', 'symbols', 'tm-blank', 'cell-bits', 'signed-cells', 'functions-enabled', 'input-mode', 'input-policy']) $(id).addEventListener(['input-mode', 'input-policy', 'cell-bits', 'signed-cells', 'functions-enabled'].includes(id) ? 'change' : 'input', () => { message(); createMachine(); persist(); });
+$('show-initial-tape').addEventListener('click', () => {
+  if (!machine) { message('请先检查初始纸带与输入起始格。', true); return; }
+  follow = false; center = machine.initialTapeStart; renderTape({ smooth: true });
+});
 $('tm-settings').addEventListener('input', () => { message(); createMachine(); persist(); });
 document.querySelectorAll('[data-language]').forEach(button => button.addEventListener('click', () => {
   if (language === button.dataset.language) return;
@@ -489,6 +518,7 @@ $('example').addEventListener('change', () => {
   if ($('example').value === '') return;
   const example = EXAMPLES[language][Number($('example').value)];
   $('source').value = example.source; $('input').value = example.input; $('initial-tape').value = example.initialTape;
+  $('initial-tape-start').value = example.initialTapeStart ?? '';
   $('input-mode').value = example.inputMode ?? 'text';
   $('symbols').value = example.symbols ?? 2;
   $('cell-bits').value = String(example.cellBits ?? 8);
@@ -570,6 +600,7 @@ $('convert-program').addEventListener('click', async () => {
     const converted = result.project, targetLabel = conversionLanguages[target];
     $('converted-program').value = converted.source;
     $('conversion-initial').value = converted.initialTape;
+    $('conversion-initial-placement').textContent = `从 ${converted.initialTapeStart ?? 0} 号格开始填入，读写头从 0 号格出发。`;
     $('conversion-initial-label').hidden = target !== 'tm';
     const settings = target === 'tm'
       ? `初始状态 ${converted.tmStates.start} · 空白符号 ${converted.blankSymbol} · 停机 ${converted.tmStates.halt}${converted.tmStates.reject ? ` · 拒绝 ${converted.tmStates.reject}` : ''}`

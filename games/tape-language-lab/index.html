@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#f5f7fb">
   <title>编程语言实验 · 纸带上的小宇宙</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=20261204-tape-right">
-  <script type="module" src="src/app.js?v=20261204-tape-right"></script>
+  <link rel="stylesheet" href="style.css?v=20261204-tape-input">
+  <script type="module" src="src/app.js?v=20261204-tape-input"></script>
 </head>
 <body>
   <main class="shell">
@@ -43,13 +43,33 @@
         <div class="code-wrap"><div class="code-label"><span id="file-name">program.b</span><button id="insert-lambda" hidden title="在光标处插入 λ">插入 λ</button><span id="code-count">0 条指令</span></div><textarea id="source" wrap="off" maxlength="1000000" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-describedby="editor-hint"></textarea><div class="editor-footer"><span id="editor-hint">仅执行 &gt; &lt; + - . , [ ]，其余字符忽略。</span><span>UTF-8</span></div></div>
         <div class="transport"><button id="run" class="primary"><span aria-hidden="true">▶</span> 运行</button><button id="pause" disabled><span aria-hidden="true">Ⅱ</span> 暂停</button><button id="step"><span aria-hidden="true">▷</span> 单步</button><button id="reset" class="reset"><span aria-hidden="true">↺</span> 重置</button><div class="speed-controls"><label class="speed-label" for="speed">速度<input id="speed" type="number" min="1" step="1" value="20000" inputmode="numeric" aria-describedby="speed-hint">步/秒</label><label class="speed-unlimited-label"><input id="speed-unlimited" type="checkbox" checked>不限速</label></div></div>
         <p id="speed-hint" class="speed-hint" role="status">填写每秒步数，按 Enter 或移开焦点生效。</p><section id="native-panel" class="native-panel" hidden aria-label="转换得到的原始代码"><p id="native-note"></p><label for="native-source">原始代码</label><textarea id="native-source" readonly spellcheck="false" rows="4"></textarea><div><button id="copy-native">复制代码</button><button id="use-native">替换当前代码</button></div></section>
-        <details id="initial-settings" class="initial-settings"><summary>设置初始纸带<span>运行前准备数据</span></summary><div class="initial-fields"><label>初始纸带<input id="initial-tape" type="text" placeholder="例如 1 0 1 或 1,0,1" maxlength="700000" aria-describedby="initial-tape-hint"><small id="initial-tape-hint">用空格或逗号分隔数字，可以混用。</small></label></div></details>
+        <details id="initial-settings" class="initial-settings">
+          <summary>设置初始纸带<span>运行前准备数据</span></summary>
+          <div class="initial-fields">
+            <label>初始纸带<input id="initial-tape" type="text" placeholder="例如 1 0 1 或 1,0,1" maxlength="700000" aria-describedby="initial-tape-hint"><small id="initial-tape-hint">用空格或逗号分隔数字，可以混用。</small></label>
+            <label>输入起始格<input id="initial-tape-start" type="number" step="1" min="-9007199254740991" max="9007199254740991" placeholder="留空使用原来的位置" aria-describedby="initial-tape-position-hint"><small id="initial-tape-position-hint">例如填 5，初始纸带中的 1,2,3 会放到 5、6、7 号格。允许负数；留空保留原来的位置。</small></label>
+            <button id="show-initial-tape" type="button">查看输入位置</button>
+            <small>这里设置运行前数据的位置，读写头仍从 0 号格出发。“查看输入位置”只平移观察窗，不移动读写头。</small>
+          </div>
+        </details>
         <details id="project-encoding" class="initial-settings">
           <summary>BF / P′′ / TM 跨语言转换</summary>
           <div class="initial-fields">
             <label for="conversion-target">目标语言<select id="conversion-target"></select></label>
             <small>转换当前程序、初始纸带和预置输入，然后分别实际运行，比较文字输出、数值、纸带、指针和结束状态。</small>
             <small>BF 使用 &gt; &lt; + - . , [ ]；原始 P′′ 使用 λ R ( )，逗号是本实验的输入扩展。TM 按转移规则读写纸带符号。</small>
+            <details id="conversion-principles" class="conversion-principles">
+              <summary>跨语言转换的原理</summary>
+              <p>先把程序编译成目标语言能执行的指令，再让两边各自计算。转换器不会先算出答案，再把答案写成一段打印程序。</p>
+              <ol>
+                <li><strong>读懂源程序。</strong>匹配循环、展开函数，记录单元大小、字母表、初始纸带和输入。BF 的加减按位宽回绕；P′′ 的 λ 是“加一后左移”，R 是右移；TM 则按“状态与读入符号”选择转移规则。</li>
+                <li><strong>生成可执行的目标程序。</strong>BF / P′′ 转成 TM 时，一个数值格会拆成若干二进制格，用状态和转移规则完成加减、移动、循环与输入输出。转成 BF / P′′ 时，用目标语言的循环、改写和移动指令实现控制流程；TM 的状态与符号也会编码成二进制。</li>
+                <li><strong>保留输入与坐标。</strong>预置输入写入独立的输入区域，输出指令实际把结果写到输出区域。BF / P′′ 的目标程序会用启动指令准备初始数据；TM 需要连同目标初始纸带及其起始格一起运行。区块分别保存原来的正、负编号格，避免左右坐标混淆。</li>
+                <li><strong>实际执行后对照。</strong>目标语言的物理纸带可能不同，页面按转换时的布局读回原坐标和数值，再逐项比较全部纸带、指针、文字和数值输出、输入读取数量及结束状态。没跑完或结果不同，就不会判定通过。</li>
+              </ol>
+              <p><strong>例如：</strong>8 位数值 5 可以写成低位在前的 <code>1 0 1 0 0 0 0 0</code>。目标程序对这些位执行进位后，<code>0 1 1 0 0 0 0 0</code> 读回的是 6；这一步由目标程序运行得出。多字符 TM 符号则通过编号与符号表还原。</p>
+              <p>对照只说明<strong>本次输入与初始纸带</strong>的实际结果一致，不把一次测试当作所有输入都已验证。需要输入的程序应先提供同一份预置输入；改变输入后需重新转换和对照。</p>
+            </details>
             <div class="encoding-actions">
               <button id="convert-program">转换并实际运行对照</button>
               <button id="cancel-conversion" hidden>取消对照</button>
@@ -58,7 +78,7 @@
             <div id="conversion-result" class="conversion-result" hidden>
               <p id="conversion-settings"></p>
               <label>目标源码<textarea id="converted-program" rows="5" wrap="off" readonly spellcheck="false"></textarea></label>
-              <label id="conversion-initial-label" hidden>目标初始纸带<textarea id="conversion-initial" rows="2" readonly spellcheck="false"></textarea></label>
+              <label id="conversion-initial-label" hidden>目标初始纸带<textarea id="conversion-initial" rows="2" readonly spellcheck="false"></textarea><small id="conversion-initial-placement"></small></label>
               <div class="conversion-comparison"><div><h3>源程序实际结果</h3><pre id="conversion-before"></pre></div><div><h3>目标程序实际结果</h3><pre id="conversion-after"></pre></div></div>
               <p id="conversion-verdict" role="status"></p>
               <div class="encoding-actions">
@@ -100,8 +120,10 @@
     <form id="input-form">
       <h2 id="input-dialog-title">等待输入</h2>
       <p id="input-dialog-hint">多个十进制数字用逗号分隔。</p>
-      <label for="input-request">输入数字</label>
+      <label id="input-request-mode-label" for="input-request-mode" hidden>输入格式<select id="input-request-mode"><option value="decimal">十进制数字</option><option value="text">文字 / Unicode（UTF-8）</option><option value="hex">HEX 字节</option></select></label>
+      <label id="input-request-label" for="input-request">输入数字</label>
       <textarea id="input-request" maxlength="300000" placeholder="例如 3,72,255" spellcheck="false" autofocus></textarea>
+      <p id="input-request-encoding-note"></p>
       <p id="input-error" role="alert"></p>
       <div class="input-dialog-actions"><button id="input-cancel" type="button">暂停</button><button id="input-end" type="button">结束输入</button><button id="input-submit" class="primary" type="submit">输入并继续</button></div>
     </form>
