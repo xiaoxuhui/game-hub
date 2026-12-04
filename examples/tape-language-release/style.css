@@ -65,3 +65,10 @@
 .encoding-actions button { font-size: 11px; }
 #encoding-status { margin: 0; overflow-wrap: anywhere; }
 #encoding-status[data-error="true"] { color: #a52f43; }
+.conversion-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.conversion-comparison h3, #converted-result h3 { font-size: 14px; margin: 0 0 8px; }
+.conversion-comparison pre, #converted-result-value { margin: 0; padding: 12px; background: #f0f5fc; border-radius: 8px; color: #203d68; font: 14px/1.7 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+#converted-result { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 16px; }
+#converted-result p, #conversion-verdict { font-size: 14px; line-height: 1.7; }
+@media (max-width: 640px) { .conversion-comparison { grid-template-columns: 1fr; } }
+#source, #converted-program, #native-source { white-space: pre; overflow-wrap: normal; }
