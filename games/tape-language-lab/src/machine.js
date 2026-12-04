@@ -271,6 +271,10 @@ export function validateProject(value) {
   const project = Object.fromEntries(keys.map(key => [key, value[key]]));
   if (value.language === 'tm' && value.tmStates !== undefined) project.tmStates = normalizeTmStates(value.tmStates);
   if (isTm && value.blankSymbol !== undefined) project.blankSymbol = normalizeBlankSymbol(value.blankSymbol);
+  if (value.conversion !== undefined) {
+    project.conversion = validateConversion(value.conversion);
+    if (project.conversion.binding !== conversionBinding(project)) throw new Error('转换结果的代码或初始设置已改变，请重新转换。');
+  }
   return project;
 }
 
@@ -324,8 +328,9 @@ export function decodeProject(code, symbols = ['0', '1', '2']) {
 }
 
 export class TapeMachine {
-  constructor({ source = '', language = 'bf', input = '', inputMode = 'text', inputPolicy = 'preset', initialTape = '', symbols = 2, cellBits = 8, signedCells = false, functionsEnabled = false, tmStates, blankSymbol } = {}) {
+  constructor({ source = '', language = 'bf', input = '', inputMode = 'text', inputPolicy = 'preset', initialTape = '', symbols = 2, cellBits = 8, signedCells = false, functionsEnabled = false, tmStates, blankSymbol, conversion } = {}) {
     this.language = language;
+    this.conversion = conversion;
     const isTm = language === 'tm';
     this.modulus = isTm ? null : cellModulus(language, symbols, cellBits);
     this.blankSymbol = isTm ? normalizeBlankSymbol(blankSymbol) : 0;
@@ -376,7 +381,6 @@ export class TapeMachine {
   move(delta) {
     const next = this.pointer + delta;
     if (!Number.isSafeInteger(next)) throw new Error('纸带位置超出精确整数范围。');
-    if (this.language === 'pdouble' && next > 0) throw new Error('P′′ 的 0 号格是右边界，R 无法继续向右。');
     this.pointer = next;
     this.minVisited = Math.min(this.minVisited, next); this.maxVisited = Math.max(this.maxVisited, next);
   }
@@ -451,32 +455,29 @@ function generatedProject(language, source, settings = {}) {
 function numericToTm(machine) {
   const { language, modulus, program } = machine;
   const width = widthOf(modulus), positions = indices(width);
-  const oneSided = language === 'pdouble';
   const io = program.ops.findIndex(op => op === ',' || op === '.');
-  if (io !== -1) throw new ProgramError('跨语言转换支持纯纸带程序。此程序含输入或输出指令。', program.offsets[io]);
+  if (io !== -1) return numericIoToTm(machine);
   if ((1 - machine.minVisited) * width > LIMITS.cells) throw new Error('按位展开后的初始纸带超过 100,000 格。');
   const rules = [];
   let length = 0;
   const stateOf = index => index >= program.ops.length ? 'halt' : `pc.${index}`;
   function emit(state, offset, action) {
-    const atWordStart = oneSided && offset % width === 0;
-    for (const read of atWordStart ? ['0', '1', 'E0', 'E1'] : ['0', '1']) {
-      const edge = read.startsWith('E'), value = Number(read.at(-1));
-      const { next, write = value, direction = 'N' } = action(value, edge);
-      const rule = `${state},${read}->${next},${edge ? 'E' : ''}${write},${direction}`;
+    for (const read of ['0', '1']) {
+      const value = Number(read);
+      const { next, write = value, direction = 'N' } = action(value);
+      const rule = `${state},${read}->${next},${write},${direction}`;
       length += rule.length + 1;
       if (length > LIMITS.source) throw new Error('生成的 TM 转移表超过代码长度上限。');
       rules.push(rule);
     }
   }
-  function travel(label, position, distance, end, guardEdge = false) {
+  function travel(label, position, distance, end) {
     const direction = distance < 0 ? 'L' : 'R';
     const step = Math.sign(distance);
     for (const index of indices(Math.abs(distance))) {
       const name = index === 0 ? label : `${label}.${index}`;
       const next = index + 1 === Math.abs(distance) ? end : `${label}.${index + 1}`;
-      emit(name, position + step * index, (_, edge) => index === 0 && guardEdge && edge
-        ? { next: 'reject' } : { next, direction });
+      emit(name, position + step * index, () => ({ next, direction }));
     }
   }
   function finishWord(label, next) {
@@ -513,7 +514,7 @@ function numericToTm(machine) {
   program.ops.forEach((op, pc) => {
     const state = stateOf(pc), next = stateOf(pc + 1);
     if ('><R'.includes(op)) {
-      travel(state, 0, op === '<' ? width : -width, next, oneSided && op === 'R');
+      travel(state, 0, op === '<' ? width : -width, next);
     } else if ('[]()'.includes(op)) {
       const jump = stateOf(program.jumps.get(pc) + 1);
       compare(state, 0, '[('.includes(op) ? jump : next, '[('.includes(op) ? next : jump);
@@ -536,13 +537,186 @@ function numericToTm(machine) {
   for (let index = 0; index >= machine.minVisited; index--) {
     const value = machine.read(index);
     for (const offset of positions) {
-      initial.push(`${oneSided && index === 0 && offset === 0 ? 'E' : ''}${bit(value, offset)}`);
+      initial.push(String(bit(value, offset)));
     }
   }
   return generatedProject('tm', rules.join('\n'), {
     blankSymbol: '0', initialTape: initial.join(' '),
-    tmStates: { start: stateOf(0), halt: 'halt', accept: '', reject: oneSided ? 'reject' : '' }
+    tmStates: { start: stateOf(0), halt: 'halt', accept: '', reject: '' }
   });
+}
+
+// A native, binary TM with separate data, input and output tracks. I/O values
+// are copied by transition rules; the result reader never executes the source.
+function numericIoToTm(machine) {
+  const { program, language, modulus } = machine;
+  if (program.ops.includes(',') && machine.inputPolicy === 'ask') {
+    throw new Error('此程序需要输入。请先选择“使用预先输入”并填写同一份输入，再转换和对照运行。');
+  }
+  const width = widthOf(modulus), returnWidth = widthOf(program.ops.length), stride = 4 * width + 4 + returnWidth;
+  const origin = 2 * width, saved = origin + 1, inputCursor = origin + 2, outputCursor = origin + 3;
+  const inputData = origin + 4, outputData = inputData + width, returnData = 4 * width + 4;
+  const rules = [];
+  const names = new Map();
+  const short = state => ['halt', 'reject'].includes(state) ? state : (names.has(state) ? names.get(state) : (names.set(state, `s${names.size}`), names.get(state)));
+  let length = 0;
+  function rule(state, read, next, write = read, direction = 'N') {
+    const text = `${short(state)},${read}->${short(next)},${write},${direction}`;
+    length += text.length + 1;
+    if (length > LIMITS.source) throw new Error('包含输入输出的目标程序超过源码长度上限，请缩小程序后转换。');
+    rules.push(text);
+  }
+  function act(state, next, write, direction = 'N') {
+    for (const read of [0, 1]) rule(state, read, next, write ?? read, direction);
+  }
+  function travel(label, from, to, next) {
+    const distance = to - from, count = Math.abs(distance), direction = distance < 0 ? 'L' : 'R';
+    if (!count) { act(label, next); return; }
+    for (let i = 0; i < count; i++) act(i ? `${label}.${i}` : label, i + 1 === count ? next : `${label}.${i + 1}`, undefined, direction);
+  }
+  function seek(label, from, column, direction, next) {
+    travel(label, from, column, `${label}.scan`);
+    rule(`${label}.scan`, 1, next);
+    rule(`${label}.scan`, 0, `${label}.move`);
+    travel(`${label}.move`, column, column + direction * stride, `${label}.scan`);
+  }
+  function find(label, from, column, next) {
+    seek(label, from, origin, -1, `${label}.home`);
+    seek(`${label}.home`, origin, column, 1, next);
+  }
+  function restore(label, from, to, next) {
+    find(label, from, saved, `${label}.found`);
+    travel(`${label}.found`, saved, to, next);
+  }
+  const stateOf = (pc, side) => pc >= program.ops.length ? 'halt' : `pc.${pc}.${side}`;
+  function move(label, main, side, direction, nextPc) {
+    const away = side === 'p' ? direction === 1 : direction === -1;
+    if (away) {
+      travel(label, main, main + stride, stateOf(nextPc, side));
+      return;
+    }
+    travel(label, main, origin, `${label}.edge`);
+    rule(`${label}.edge`, 0, `${label}.same`);
+    rule(`${label}.edge`, 1, `${label}.cross`);
+    travel(`${label}.same`, origin, main + (away ? stride : -stride), stateOf(nextPc, side));
+    travel(`${label}.cross`, origin, side === 'p' ? width : 0,
+      stateOf(nextPc, side === 'p' ? 'n' : 'p'));
+  }
+  function finish(label, main, next) {
+    const result = [next];
+    for (let b = 1; b < width; b++) {
+      result[b] = `${label}.${b}`;
+      act(result[b], b === 1 ? next : `${label}.${b - 1}`, undefined, 'L');
+    }
+    return result;
+  }
+  function compare(label, main, expected, yes, no) {
+    const yesReturn = finish(`${label}.yes`, main, yes), noReturn = finish(`${label}.no`, main, no);
+    for (let b = 0; b < width; b++) for (const read of [0, 1]) {
+      rule(b ? `${label}.${b}` : label, read,
+        read !== bit(expected, b) ? noReturn[b] : b + 1 === width ? yesReturn[b] : `${label}.${b + 1}`,
+        read, read === bit(expected, b) && b + 1 < width ? 'R' : 'N');
+    }
+  }
+  function update(label, main, operation, next) {
+    const complete = finish(`${label}.return`, main, next);
+    for (let b = 0; b < width; b++) for (const read of [0, 1]) {
+      const carry = operation === 'clear' || read === (operation === '-' ? 0 : 1);
+      rule(b ? `${label}.${b}` : label, read,
+        carry && b + 1 < width ? `${label}.${b + 1}` : complete[b],
+        operation === 'clear' ? 0 : 1 - read, carry && b + 1 < width ? 'R' : 'N');
+    }
+  }
+  function io(label, main, output, next) {
+    const cursor = output ? outputCursor : inputCursor, data = output ? outputData : inputData;
+    travel(label, main, saved, `${label}.mark`);
+    act(`${label}.mark`, `${label}.start`, 1);
+    travel(`${label}.start`, saved, main, `${label}.bit.0`);
+    for (let b = 0; b < width; b++) {
+      const tag = `${label}.bit.${b}`, after = b + 1 === width ? `${label}.advance` : `${label}.bit.${b + 1}`;
+      if (output) {
+        for (const value of [0, 1]) {
+          rule(tag, value, `${tag}.v${value}`);
+          if (value === 0) {
+            travel(`${tag}.v${value}`, main + b, main + Math.min(b + 1, width - 1), after);
+            continue;
+          }
+          find(`${tag}.v${value}`, main + b, cursor, `${tag}.at${value}`);
+          travel(`${tag}.at${value}`, cursor, data + b, `${tag}.put${value}`);
+          act(`${tag}.put${value}`, `${tag}.back${value}`, value);
+          restore(`${tag}.back${value}`, data + b, main + Math.min(b + 1, width - 1), after);
+        }
+      } else {
+        find(tag, main + b, cursor, `${tag}.at`);
+        travel(`${tag}.at`, cursor, data + b, `${tag}.read`);
+        for (const value of [0, 1]) {
+          rule(`${tag}.read`, value, `${tag}.back${value}`);
+          restore(`${tag}.back${value}`, data + b, main + b, `${tag}.put${value}`);
+          act(`${tag}.put${value}`, `${tag}.next${value}`, value);
+          travel(`${tag}.next${value}`, main + b, main + Math.min(b + 1, width - 1), after);
+        }
+      }
+    }
+    find(`${label}.advance`, main + width - 1, cursor, `${label}.old`);
+    act(`${label}.old`, `${label}.shift`, 0);
+    travel(`${label}.shift`, cursor, cursor + stride, `${label}.new`);
+    act(`${label}.new`, `${label}.back`, 1);
+    restore(`${label}.back`, cursor, saved, `${label}.clear`);
+    act(`${label}.clear`, `${label}.resume`, 0);
+    travel(`${label}.resume`, saved, main, next);
+  }
+  program.ops.forEach((op, pc) => {
+    for (const side of ['p', 'n']) {
+      const main = side === 'p' ? 0 : width, state = stateOf(pc, side), next = stateOf(pc + 1, side);
+      if (op === '>' || op === 'R' || op === '<') move(state, main, side, op === '<' ? -1 : 1, pc + 1);
+      else if ('[]()'.includes(op)) {
+        const jump = stateOf(program.jumps.get(pc) + 1, side);
+        compare(state, main, 0, '[('.includes(op) ? jump : next, '[('.includes(op) ? next : jump);
+      } else if (op === ',' || op === '.') {
+        const label = `io.${op === '.' ? 'out' : 'in'}.${side}`;
+        travel(state, main, returnData, `${state}.save.0`);
+        for (let b = 0; b < returnWidth; b++) act(`${state}.save.${b}`, b + 1 === returnWidth ? `${state}.call` : `${state}.save.${b + 1}`, bit(pc, b), b + 1 === returnWidth ? 'N' : 'R');
+        travel(`${state}.call`, returnData + returnWidth - 1, main, label);
+      }
+      else {
+        const after = op === 'λ' ? `${state}.move` : next;
+        if (op === 'λ') move(after, main, side, -1, pc + 1);
+        if (op === 'λ' && modulus !== 2 ** width) {
+          compare(state, main, modulus - 1, `${state}.zero`, `${state}.inc`);
+          update(`${state}.zero`, main, 'clear', after);
+          update(`${state}.inc`, main, '+', after);
+        } else update(state, main, op === 'λ' ? '+' : op, after);
+      }
+    }
+  });
+  for (const op of [',', '.']) if (program.ops.includes(op)) for (const side of ['p', 'n']) {
+    const main = side === 'p' ? 0 : width, label = `io.${op === '.' ? 'out' : 'in'}.${side}`;
+    io(label, main, op === '.', `${label}.return`);
+    travel(`${label}.return`, main, returnData, `${label}.dispatch`);
+    const dispatch = (pcs, b, name) => {
+      if (b === returnWidth) { travel(name, returnData + b - 1, main, stateOf(pcs[0] + 1, side)); return; }
+      for (const value of [0, 1]) {
+        const nextPcs = pcs.filter(pc => bit(pc, b) === value);
+        if (!nextPcs.length) continue;
+        const next = `${name}.b${value}`;
+        rule(name, value, next, value, b + 1 < returnWidth ? 'R' : 'N');
+        dispatch(nextPcs, b + 1, next);
+      }
+    };
+    dispatch(indices(program.ops.length).filter(pc => program.ops[pc] === op), 0, `${label}.dispatch`);
+  }
+  const initial = new Map([[origin, 1], [inputCursor, 1], [outputCursor, 1]]);
+  const word = (at, value) => { for (let b = 0; b < width; b++) if (bit(value, b)) initial.set(at + b, 1); };
+  for (const [position, value] of machine.cells) word(position >= 0 ? position * stride : (-position - 1) * stride + width, value);
+  machine.input.forEach((value, i) => word(i * stride + inputData, value));
+  let last = 0;
+  for (const position of initial.keys()) last = Math.max(last, position);
+  if (last > LIMITS.cells) throw new Error('输入与初始纸带展开后过长，请缩小实验。');
+  const project = generatedProject('tm', rules.join('\n'), {
+    blankSymbol: '0', initialTape: Array.from({ length: last + 1 }, (_, i) => initial.get(i) ?? 0).join(' '),
+    tmStates: { start: short(stateOf(0, 'p')), halt: 'halt', accept: '', reject: 'reject' }
+  });
+  return { project, ioLayout: { width, stride, returnWidth, inputCursor, outputCursor, inputData, outputData, inputLength: machine.input.length } };
 }
 
 class BinaryCode {
@@ -586,12 +760,16 @@ class BinaryCode {
     this.emit(this.instructions.close);
     this.position = flag;
   }
-  source() { return this.parts.join(''); }
+  source() {
+    const source = this.parts.join('').replace(/(.{100})/g, '$1\n');
+    if (source.length > LIMITS.source) throw new Error('生成的目标源码超过代码长度上限。');
+    return source;
+  }
 }
 
 // Each native block holds two source cells, at j and -j-1, plus local control
 // bits. Only the current block has live control bits. Blocks extend to the left
-// so the same encoding runs on BF's tape and P′′'s one-sided tape.
+// so the same encoding runs on BF and P′′ using only the left of the origin.
 function tmToBinary(machine, target) {
   const symbols = [...machine.alphabet];
   const symbolIds = new Map(symbols.map((symbol, id) => [symbol, id]));
@@ -690,13 +868,347 @@ function tmToBinary(machine, target) {
   return { project: generatedProject(target, code.source(), { cellBits: 8 }), layout: { symbols, block, positive, negative, side, outcome } };
 }
 
+function numericToBinary(machine, target) {
+  const { program, modulus, language } = machine, width = widthOf(modulus);
+  if (program.ops.includes(',') && machine.inputPolicy === 'ask') throw new Error('此程序需要输入。请先选择“使用预先输入”并填写同一份输入，再转换和对照运行。');
+  const code = new BinaryCode(target);
+  let allocated = 0;
+  const allocate = () => -allocated++;
+  const run = allocate(), origin = allocate(), side = allocate(), left = allocate(), right = allocate(), goLeft = allocate(), goRight = allocate();
+  const outcome = indices(2).map(allocate), restore = allocate();
+  const flags = indices(2).map(() => [allocate(), allocate()]);
+  const tests = indices(widthOf(program.ops.length)).map(() => [allocate(), allocate()]);
+  const stateBits = tests.map(([p]) => p), nextBits = indices(tests.length).map(allocate), data = indices(width).map(allocate);
+  const carry = indices(2).map(allocate), equal = allocate(), scan = allocate(), payload = allocate(), saved = allocate();
+  const inputCursor = allocate(), outputCursor = allocate();
+  const inputData = indices(width).map(allocate), outputData = indices(width).map(allocate);
+  const positive = indices(width).map(allocate), negative = indices(width).map(allocate), block = allocated;
+  const clear = position => code.once(position, () => {});
+  function branch(flag, depth, yes, no) {
+    const [one, zero] = flags[depth];
+    code.once(flag, () => { code.write(one, 1); code.write(restore, 1); });
+    code.transfer(restore, flag);
+    if (no) code.write(zero, 1);
+    code.once(one, () => { if (no) code.write(zero, 0); yes(); });
+    if (no) code.once(zero, no);
+  }
+  const transfer = (from, to) => from.forEach((p, i) => code.transfer(p, to[i]));
+  function dispatch(entries, index = 0) {
+    if (!entries.length) return;
+    if (index === tests.length) { execute(entries[0]); return; }
+    const ones = entries.filter(pc => bit(pc, index)), zeros = entries.filter(pc => !bit(pc, index));
+    const [one, zero] = tests[index];
+    if (zeros.length) code.write(zero, 1);
+    code.once(one, () => { if (zeros.length) code.write(zero, 0); dispatch(ones, index + 1); });
+    if (zeros.length) code.once(zero, () => dispatch(zeros, index + 1));
+  }
+  function schedule(pc) {
+    if (pc >= program.ops.length) code.write(outcome[0], 1);
+    else { nextBits.forEach((p, i) => { if (bit(pc, i)) code.write(p, 1); }); code.write(run, 1); }
+  }
+  function seek(marker, distance, transport = false) {
+    code.write(scan, 1);
+    code.at(scan); code.emit(code.instructions.open + code.instructions.off);
+    branch(marker, 0, () => {}, () => {
+      if (transport) code.transfer(payload, payload + distance);
+      code.write(scan, 1); code.shift(scan, distance); code.write(scan, 1);
+    });
+    code.at(scan); code.emit(code.instructions.close);
+  }
+  function find(marker, transport = false) { seek(origin, block, transport); seek(marker, -block, transport); }
+  function io(output) {
+    const cursor = output ? outputCursor : inputCursor, stream = output ? outputData : inputData;
+    code.write(saved, 1);
+    for (let b = 0; b < width; b++) {
+      if (output) {
+        branch(data[b], 0, () => code.write(payload, 1));
+        find(cursor, true);
+        code.transfer(payload, stream[b]);
+        find(saved);
+      } else {
+        clear(data[b]);
+        find(cursor);
+        code.transfer(stream[b], payload);
+        find(saved, true);
+        code.transfer(payload, data[b]);
+      }
+    }
+    find(cursor);
+    code.write(cursor, 0);
+    code.write(scan, 1); code.shift(scan, -block); code.write(cursor, 1);
+    find(saved); code.write(saved, 0);
+  }
+  function arithmetic(decrement = false) {
+    code.write(carry[0], 1);
+    data.forEach((p, i) => code.once(carry[i % 2], () => {
+      branch(p, 0, () => {
+        code.write(p, 0);
+        if (!decrement && i + 1 < width) code.write(carry[(i + 1) % 2], 1);
+      }, () => {
+        code.write(p, 1);
+        if (decrement && i + 1 < width) code.write(carry[(i + 1) % 2], 1);
+      });
+    }));
+    if (!decrement && modulus !== 2 ** width) {
+      code.write(equal, 1);
+      data.forEach((p, i) => branch(p, 0, () => { if (!bit(modulus, i)) clear(equal); }, () => { if (bit(modulus, i)) clear(equal); }));
+      code.once(equal, () => data.forEach(clear));
+    }
+  }
+  function execute(pc) {
+    const op = program.ops[pc];
+    if (op === '+' || op === '-' || op === 'λ') arithmetic(op === '-');
+    if (op === ',' || op === '.') io(op === '.');
+    if ('[]()'.includes(op)) {
+      code.write(equal, 1);
+      data.forEach(p => branch(p, 0, () => clear(equal)));
+      branch(equal, 0, () => { code.write(equal, 0); schedule('[('.includes(op) ? program.jumps.get(pc) + 1 : pc + 1); },
+        () => schedule('[('.includes(op) ? pc + 1 : program.jumps.get(pc) + 1));
+    } else schedule(pc + 1);
+    if (op === '<' || op === 'λ') code.write(goLeft, 1);
+    if (op === '>' || op === 'R') code.write(goRight, 1);
+  }
+  code.write(origin, 1); code.write(inputCursor, 1); code.write(outputCursor, 1);
+  for (const [position, value] of machine.cells) {
+    const j = position < 0 ? -position - 1 : position, offsets = position < 0 ? negative : positive;
+    offsets.forEach((p, i) => { if (bit(value, i)) code.write(-j * block + p, 1); });
+  }
+  machine.input.forEach((value, j) => inputData.forEach((p, i) => { if (bit(value, i)) code.write(-j * block + p, 1); }));
+  if (program.ops.length) {
+    code.write(run, 1); code.at(run); code.emit(code.instructions.open + code.instructions.off);
+    branch(side, 0, () => transfer(negative, data), () => transfer(positive, data));
+    dispatch(indices(program.ops.length));
+    transfer(nextBits, stateBits);
+    branch(side, 0, () => transfer(data, negative), () => transfer(data, positive));
+    code.once(goLeft, () => branch(side, 0, () => code.write(left, 1),
+      () => branch(origin, 1, () => code.write(side, 1), () => code.write(right, 1))));
+    code.once(goRight, () => branch(side, 0,
+      () => branch(origin, 1, () => code.write(side, 0), () => code.write(right, 1)),
+      () => code.write(left, 1)));
+    const controls = [run, side, ...outcome, ...stateBits];
+    for (const [flag, distance] of [[left, -block], [right, block]]) {
+      branch(flag, 0, () => transfer(controls, controls.map(p => p + distance)));
+      code.shift(flag, distance);
+    }
+    code.at(run); code.emit(code.instructions.close);
+  } else code.write(outcome[0], 1);
+  code.at(run);
+  return {
+    project: generatedProject(target, code.source(), { cellBits: 8 }),
+    numericLayout: { block, positive, negative, side, outcome, inputCursor, outputCursor, inputData, outputData, inputLength: machine.input.length }
+  };
+}
+
 export function convertProgram(project, target) {
   const original = validateProject(project);
   if (!['bf', 'pdouble', 'tm'].includes(target) || target === original.language) throw new Error('请选择另一种目标语言。');
   const source = new TapeMachine(original);
-  const tm = original.language === 'tm' ? original : numericToTm(source);
-  if (target === 'tm') return { project: tm, wordWidth: widthOf(source.modulus) };
+  if (original.language !== 'tm' && target !== 'tm') {
+    const result = numericToBinary(source, target);
+    result.project.conversion = {
+      kind: 'numeric-binary', layout: result.numericLayout, language: original.language,
+      modulus: source.modulus, signedCells: source.signedCells,
+      ...(original.conversion ? { inner: original.conversion } : {}), binding: conversionBinding(result.project)
+    };
+    return result;
+  }
+  const compiled = original.language === 'tm' ? original : numericToTm(source);
+  const tm = compiled.project ?? compiled;
+  let meaning = original.conversion;
+  if (original.language !== 'tm') meaning = {
+    kind: compiled.ioLayout ? 'io' : 'numeric', width: widthOf(source.modulus),
+    language: original.language, modulus: source.modulus, signedCells: source.signedCells,
+    ...(compiled.ioLayout ?? {}), ...(meaning ? { inner: meaning } : {})
+  };
+  if (target === 'tm') {
+    tm.conversion = { ...meaning, binding: conversionBinding(tm) };
+    return { project: tm, wordWidth: widthOf(source.modulus), ioLayout: compiled.ioLayout };
+  }
   const result = tmToBinary(original.language === 'tm' ? source : new TapeMachine(tm), target);
+  result.project.conversion = {
+    kind: 'binary', layout: result.layout, ...(meaning ? { inner: meaning } : {}),
+    binding: conversionBinding(result.project)
+  };
   if (original.language !== 'tm') result.wordWidth = widthOf(source.modulus);
   return result;
+}
+
+// Bind a display decoder to the exact executable and machine settings. Editing
+// the target invalidates it; no original program or recorded answer is stored.
+export function conversionBinding(project) {
+  const text = JSON.stringify([
+    project.language, project.source, project.initialTape, project.cellBits ?? 8,
+    project.symbols ?? 2, project.blankSymbol ?? '0', project.functionsEnabled ?? false,
+    project.signedCells ?? false, normalizeTmStates(project.tmStates)
+  ]);
+  let a = 2166136261, b = 2246822507;
+  for (let i = 0; i < text.length; i++) {
+    a = Math.imul(a ^ text.charCodeAt(i), 16777619);
+    b = Math.imul(b ^ text.charCodeAt(i), 3266489909);
+  }
+  return [a, b].map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+}
+
+function validateConversion(value, depth = 0) {
+  if (!value || typeof value !== 'object' || depth > 8) throw new Error('转换结果说明无效或嵌套过深。');
+  const integer = (x, min, max) => Number.isSafeInteger(x) && x >= min && x <= max;
+  const result = { kind: value.kind };
+  if (value.kind === 'binary' || value.kind === 'numeric-binary') {
+    const l = value.layout;
+    if (!l || !integer(l.block, 1, 2048)) throw new Error('转换纸带块大小无效。');
+    if (value.kind === 'binary' && (!Array.isArray(l.symbols) || !l.symbols.length || l.symbols.length > LIMITS.cells ||
+        !l.symbols.every(x => typeof x === 'string' && x.length && x.length <= LIMITS.source))) throw new Error('转换字母表无效。');
+    const offsets = list => Array.isArray(list) && list.length >= 1 && list.length <= 32 && list.every(x => integer(x, 1 - l.block, 0));
+    if (!offsets(l.positive) || !offsets(l.negative) || l.positive.length !== l.negative.length || !offsets(l.outcome) || l.outcome.length !== 2 || !integer(l.side, 1 - l.block, 0)) throw new Error('转换纸带位置无效。');
+    result.layout = { ...(value.kind === 'binary' ? { symbols: [...l.symbols] } : {}), block: l.block, positive: [...l.positive], negative: [...l.negative], side: l.side, outcome: [...l.outcome] };
+    if (value.kind === 'numeric-binary') {
+      if (!['bf', 'pdouble'].includes(value.language) || !integer(value.modulus, 2, MAX_SYMBOLS) || typeof value.signedCells !== 'boolean' ||
+          !offsets(l.inputData) || !offsets(l.outputData) || l.inputData.length !== l.positive.length || l.outputData.length !== l.positive.length ||
+          !integer(l.inputCursor, 1 - l.block, 0) || !integer(l.outputCursor, 1 - l.block, 0) || !integer(l.inputLength, 0, LIMITS.input)) throw new Error('转换输入输出布局无效。');
+      Object.assign(result, { language: value.language, modulus: value.modulus, signedCells: value.signedCells });
+      Object.assign(result.layout, { inputData: [...l.inputData], outputData: [...l.outputData], inputCursor: l.inputCursor, outputCursor: l.outputCursor, inputLength: l.inputLength });
+    }
+  } else if (value.kind === 'numeric' || value.kind === 'io') {
+    if (!['bf', 'pdouble'].includes(value.language) || !integer(value.width, 1, 32) || !integer(value.modulus, 2, MAX_SYMBOLS) || typeof value.signedCells !== 'boolean') throw new Error('转换数值范围无效。');
+    Object.assign(result, { width: value.width, language: value.language, modulus: value.modulus, signedCells: value.signedCells });
+    if (value.kind === 'io') {
+      const w = value.width;
+      if (!integer(value.returnWidth, 1, 32)) throw new Error('转换返回地址无效。');
+      const fields = { returnWidth: value.returnWidth, stride: 4 * w + 4 + value.returnWidth, inputCursor: 2 * w + 2, outputCursor: 2 * w + 3, inputData: 2 * w + 4, outputData: 3 * w + 4 };
+      if (!Object.entries(fields).every(([key, expected]) => value[key] === expected) || !integer(value.inputLength, 0, LIMITS.input)) throw new Error('转换输入输出位置无效。');
+      Object.assign(result, fields, { inputLength: value.inputLength });
+    }
+  } else throw new Error('不支持的转换结果说明。');
+  if (value.inner !== undefined) result.inner = validateConversion(value.inner, depth + 1);
+  if (value.binding !== undefined) {
+    if (typeof value.binding !== 'string' || !/^[a-f0-9]{16}$/.test(value.binding)) throw new Error('转换代码校验无效。');
+    result.binding = value.binding;
+  }
+  return result;
+}
+
+export function executionResult(machine) {
+  if (!machine.done && !machine.error) throw new Error('程序尚未结束，不能把中间编码当作最终结果。');
+  let view = {
+    cells: machine.cells, pointer: machine.pointer, blank: machine.blankSymbol, language: machine.language,
+    outcome: machine.error ? 'error' : machine.language === 'tm' ? machine.tmStop : 'halt',
+    error: machine.error, output: [...machine.output], numericOutput: [...machine.numericOutput], inputAt: machine.inputAt
+  };
+  for (let descriptor = machine.conversion; descriptor; descriptor = descriptor.inner) {
+    const read = position => view.cells.get(position) ?? view.blank;
+    const bitAt = position => {
+      const value = read(position);
+      if (![0, 1, '0', '1', 'E0', 'E1'].includes(value)) throw new Error('目标纸带包含无效的编码位，无法还原结果。');
+      return Number(String(value).at(-1));
+    };
+    const cells = new Map();
+    let pointer, outcome = view.outcome, error = view.error, blank, language;
+    let output = [], numericOutput = [], inputAt = 0;
+    if (descriptor.kind === 'binary' || descriptor.kind === 'numeric-binary') {
+      const l = descriptor.layout, blocks = new Set([0]);
+      for (const position of view.cells.keys()) {
+        if (position > 0) throw new Error('目标纸带越出了转换使用的范围。');
+        blocks.add(Math.floor(-position / l.block));
+      }
+      const decode = (base, offsets) => offsets.reduce((value, offset, i) => value + bitAt(base + offset) * 2 ** i, 0);
+      for (const j of blocks) for (const [position, offsets] of [[j, l.positive], [-j - 1, l.negative]]) {
+        const value = decode(-j * l.block, offsets);
+        const symbol = descriptor.kind === 'binary' ? l.symbols[value] : value;
+        if (symbol === undefined || descriptor.kind === 'numeric-binary' && value >= descriptor.modulus) throw new Error('目标纸带的符号或数值无效。');
+        if (symbol !== (descriptor.kind === 'binary' ? l.symbols[0] : 0)) cells.set(position, symbol);
+      }
+      const j = -view.pointer / l.block;
+      if (!Number.isSafeInteger(j) || j < 0) throw new Error('目标程序没有停在有效的结果位置。');
+      pointer = bitAt(view.pointer + l.side) ? -j - 1 : j;
+      if (!error) outcome = ['no-rule', 'halt', 'accept', 'reject'][decode(view.pointer, l.outcome)];
+      blank = descriptor.kind === 'binary' ? l.symbols[0] : 0;
+      language = descriptor.kind === 'binary' ? 'tm' : descriptor.language;
+      if (descriptor.kind === 'numeric-binary') {
+        const cursor = column => {
+          const matches = [...view.cells].filter(([p, value]) => p + Math.floor(-p / l.block) * l.block === column && value === 1);
+          if (matches.length !== 1) throw new Error('输入输出游标无效。');
+          return Math.floor(-matches[0][0] / l.block);
+        };
+        const count = cursor(l.outputCursor);
+        if (count > LIMITS.output) throw new Error('转换后的输出超过显示上限。');
+        inputAt = Math.min(cursor(l.inputCursor), l.inputLength);
+        for (let i = 0; i < count; i++) {
+          const value = decode(-i * l.block, l.outputData);
+          output.push(value % 256);
+          numericOutput.push(descriptor.signedCells && value >= descriptor.modulus / 2 ? value - descriptor.modulus : value);
+        }
+        if (!error && outcome === 'reject' && descriptor.language === 'pdouble') {
+          error = 'P′′ 的 0 号格是右边界，R 无法继续向右。'; outcome = 'error';
+        }
+      }
+    } else {
+      const w = descriptor.width;
+      const word = start => Array.from({ length: w }, (_, b) => bitAt(start + b)).reduce((sum, bit, b) => sum + bit * 2 ** b, 0);
+      const positions = new Set([0]);
+      for (const position of view.cells.keys()) {
+        if (descriptor.kind === 'numeric') positions.add(-Math.floor(position / w));
+        else {
+          if (position < 0) throw new Error('输入输出纸带的位置无效。');
+          const j = Math.floor(position / descriptor.stride);
+          positions.add(j); positions.add(-j - 1);
+        }
+      }
+      for (const position of positions) {
+        const start = descriptor.kind === 'numeric' ? -position * w
+          : position >= 0 ? position * descriptor.stride : (-position - 1) * descriptor.stride + w;
+        const value = word(start);
+        if (value >= descriptor.modulus) throw new Error('目标程序产生了超出源语言范围的数值。');
+        if (value) cells.set(position, value);
+      }
+      if (descriptor.kind === 'numeric') pointer = -view.pointer / w || 0;
+      else {
+        const offset = view.pointer % descriptor.stride, j = Math.floor(view.pointer / descriptor.stride);
+        if (offset !== 0 && offset !== w) throw new Error('目标程序尚未停在数据单元上。');
+        pointer = offset ? -j - 1 : j;
+        const cursor = column => {
+          const matches = [...view.cells].filter(([p, value]) => p % descriptor.stride === column && (value === 1 || value === '1'));
+          if (matches.length !== 1) throw new Error('输入输出游标无效。');
+          return Math.floor(matches[0][0] / descriptor.stride);
+        };
+        const count = cursor(descriptor.outputCursor);
+        if (count > LIMITS.output) throw new Error('转换后的输出超过显示上限。');
+        inputAt = Math.min(cursor(descriptor.inputCursor), descriptor.inputLength);
+        for (let i = 0; i < count; i++) {
+          const value = word(i * descriptor.stride + descriptor.outputData);
+          output.push(value % 256);
+          numericOutput.push(descriptor.signedCells && value >= descriptor.modulus / 2 ? value - descriptor.modulus : value);
+        }
+      }
+      if (!Number.isSafeInteger(pointer)) throw new Error('目标程序的指针位置无效。');
+      if (!error && outcome === 'reject' && descriptor.language === 'pdouble') {
+        error = 'P′′ 的 0 号格是右边界，R 无法继续向右。'; outcome = 'error';
+      }
+      blank = 0; language = descriptor.language;
+    }
+    view = { cells, pointer, blank, language, outcome, error, output, numericOutput, inputAt };
+  }
+  return {
+    language: view.language, blank: view.blank, tape: [...view.cells].sort((a, b) => a[0] - b[0]),
+    pointer: view.pointer || 0, outcome: view.outcome, error: view.error,
+    output: view.output, numericOutput: view.numericOutput, inputAt: view.inputAt
+  };
+}
+
+export async function verifyConversion(original, converted, { maxSteps = 20_000_000, signal, onProgress } = {}) {
+  const source = new TapeMachine(original), target = new TapeMachine(converted);
+  const finished = machine => machine.done || machine.error;
+  while (!finished(source) || !finished(target)) {
+    if (signal?.aborted) return { status: 'cancelled' };
+    for (const machine of [source, target]) {
+      for (let n = 0; n < 20000 && !finished(machine); n++) {
+        if (machine.steps >= maxSteps) return { status: 'incomplete', sourceSteps: source.steps, targetSteps: target.steps };
+        if (!machine.step() && machine.waitingForInput) return { status: 'needs-input' };
+      }
+    }
+    onProgress?.({ sourceSteps: source.steps, targetSteps: target.steps });
+    if (!finished(source) || !finished(target)) await new Promise(resolve => setTimeout(resolve, 0));
+  }
+  const before = executionResult(source), after = executionResult(target);
+  const differences = Object.keys(before).filter(key => JSON.stringify(before[key]) !== JSON.stringify(after[key]));
+  return { status: differences.length ? 'different' : 'equal', before, after, differences, sourceSteps: source.steps, targetSteps: target.steps };
 }

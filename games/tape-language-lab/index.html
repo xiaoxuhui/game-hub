@@ -1,13 +1,13 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><script src="../../storage-isolation.js?v=recovery-20261119" data-game="tape-language-lab"></script>
+<head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f7fb">
   <title>编程语言实验 · 纸带上的小宇宙</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css">
-  <script type="module" src="src/app.js"></script>
+  <link rel="stylesheet" href="style.css?v=20261204-tape-right">
+  <script type="module" src="src/app.js?v=20261204-tape-right"></script>
 </head>
 <body>
   <main class="shell">
@@ -40,7 +40,7 @@
           <small>状态名可以用点号，例如 <code>add.scan</code> 或 <code>clean.0.0</code>。停机、接受、拒绝都可留空。</small>
         </fieldset>
         <label class="sr-only" for="source">程序代码</label>
-        <div class="code-wrap"><div class="code-label"><span id="file-name">program.b</span><button id="insert-lambda" hidden title="在光标处插入 λ">插入 λ</button><span id="code-count">0 条指令</span></div><textarea id="source" maxlength="1000000" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-describedby="editor-hint"></textarea><div class="editor-footer"><span id="editor-hint">仅执行 &gt; &lt; + - . , [ ]，其余字符忽略。</span><span>UTF-8</span></div></div>
+        <div class="code-wrap"><div class="code-label"><span id="file-name">program.b</span><button id="insert-lambda" hidden title="在光标处插入 λ">插入 λ</button><span id="code-count">0 条指令</span></div><textarea id="source" wrap="off" maxlength="1000000" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-describedby="editor-hint"></textarea><div class="editor-footer"><span id="editor-hint">仅执行 &gt; &lt; + - . , [ ]，其余字符忽略。</span><span>UTF-8</span></div></div>
         <div class="transport"><button id="run" class="primary"><span aria-hidden="true">▶</span> 运行</button><button id="pause" disabled><span aria-hidden="true">Ⅱ</span> 暂停</button><button id="step"><span aria-hidden="true">▷</span> 单步</button><button id="reset" class="reset"><span aria-hidden="true">↺</span> 重置</button><div class="speed-controls"><label class="speed-label" for="speed">速度<input id="speed" type="number" min="1" step="1" value="20000" inputmode="numeric" aria-describedby="speed-hint">步/秒</label><label class="speed-unlimited-label"><input id="speed-unlimited" type="checkbox" checked>不限速</label></div></div>
         <p id="speed-hint" class="speed-hint" role="status">填写每秒步数，按 Enter 或移开焦点生效。</p><section id="native-panel" class="native-panel" hidden aria-label="转换得到的原始代码"><p id="native-note"></p><label for="native-source">原始代码</label><textarea id="native-source" readonly spellcheck="false" rows="4"></textarea><div><button id="copy-native">复制代码</button><button id="use-native">替换当前代码</button></div></section>
         <details id="initial-settings" class="initial-settings"><summary>设置初始纸带<span>运行前准备数据</span></summary><div class="initial-fields"><label>初始纸带<input id="initial-tape" type="text" placeholder="例如 1 0 1 或 1,0,1" maxlength="700000" aria-describedby="initial-tape-hint"><small id="initial-tape-hint">用空格或逗号分隔数字，可以混用。</small></label></div></details>
@@ -48,34 +48,25 @@
           <summary>BF / P′′ / TM 跨语言转换</summary>
           <div class="initial-fields">
             <label for="conversion-target">目标语言<select id="conversion-target"></select></label>
-            <small>转换当前代码和初始纸带。支持纯纸带程序。</small>
-            <div class="encoding-symbols tm-settings-grid" role="group" aria-label="数字对应的编码符号">
-              <label>0 的符号<input id="encoding-zero" type="text" value="0" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-              <label>1 的符号<input id="encoding-one" type="text" value="1" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-              <label>2 的符号<input id="encoding-two" type="text" value="2" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-            </div>
+            <small>转换当前程序、初始纸带和预置输入，然后分别实际运行，比较文字输出、数值、纸带、指针和结束状态。</small>
+            <small>BF 使用 &gt; &lt; + - . , [ ]；原始 P′′ 使用 λ R ( )，逗号是本实验的输入扩展。TM 按转移规则读写纸带符号。</small>
             <div class="encoding-actions">
-              <button id="convert-program">生成目标源码</button>
+              <button id="convert-program">转换并实际运行对照</button>
+              <button id="cancel-conversion" hidden>取消对照</button>
             </div>
             <p id="encoding-status" role="status" hidden></p>
             <div id="conversion-result" class="conversion-result" hidden>
               <p id="conversion-settings"></p>
-              <label>目标源码<textarea id="converted-program" rows="5" readonly spellcheck="false"></textarea></label>
+              <label>目标源码<textarea id="converted-program" rows="5" wrap="off" readonly spellcheck="false"></textarea></label>
               <label id="conversion-initial-label" hidden>目标初始纸带<textarea id="conversion-initial" rows="2" readonly spellcheck="false"></textarea></label>
-              <details open>
-                <summary>目标源码的自定义符号编码</summary>
-                <label>编码结果<textarea id="encoded-project" rows="4" readonly spellcheck="false"></textarea></label>
-                <button id="copy-encoding">复制编码</button>
-              </details>
-              <details>
-                <summary>纸带编码说明</summary>
-                <pre id="conversion-layout"></pre>
-              </details>
+              <div class="conversion-comparison"><div><h3>源程序实际结果</h3><pre id="conversion-before"></pre></div><div><h3>目标程序实际结果</h3><pre id="conversion-after"></pre></div></div>
+              <p id="conversion-verdict" role="status"></p>
               <div class="encoding-actions">
                 <button id="copy-converted-program">复制目标源码</button>
-                <button id="load-converted-program">载入目标编辑器</button>
+                <button id="download-converted-program" disabled>下载目标实验</button>
+                <button id="load-converted-program" disabled>载入目标编辑器</button>
               </div>
-              <small>载入会替换目标语言的草稿。</small>
+              <small>对照仅针对本次初始数据与输入。目标语言在自己的纸带上计算；文字输出在输出纸带中保存，页面从实际结果读取。下载实验包含所需的源码、初始纸带、设置与结果读取约定。载入会替换目标语言的草稿。</small>
             </div>
           </div>
         </details>
@@ -98,11 +89,12 @@
           <p id="io-progress" class="io-note">等待输入指令。</p>
           <div id="bf-io"><div class="output-header"><label for="output">输出</label><div role="group" aria-label="输出显示格式"><button id="output-text" class="quiet selected" aria-pressed="true">文本</button><button id="output-hex" class="quiet" aria-pressed="false">HEX</button><button id="output-decimal" class="quiet" aria-pressed="false" title="按十进制显示完整单元数值，支持32位及有符号负数，空格分隔">十进制</button></div></div><pre id="output" tabindex="0" aria-label="程序输出"><span class="placeholder">运行程序，等待第一声问候。</span></pre></div>
           <div id="pdouble-result" hidden><p id="tape-result-intro">P′′ 的计算结果留在纸带上。</p><p id="pdouble-result-note" class="muted">原始 P′′ 没有输入输出指令；本实验增加 , 输入扩展，将数字写入当前格。</p><pre id="tape-result" tabindex="0" aria-label="非零纸带格"></pre></div>
+          <section id="converted-result" hidden aria-labelledby="converted-result-title"><h3 id="converted-result-title">转换程序的运行结果</h3><p>从当前目标程序运行后的实际纸带读取，坐标与数值按转换前的含义显示。</p><pre id="converted-result-value" tabindex="0"></pre></section>
         </section>
       </div>
     </div>
     <section class="reference" aria-labelledby="reference-title"><div><h2 id="reference-title">随手查指令</h2><p id="reference-subtitle">八个符号，完成整个程序。</p></div><dl id="commands"></dl></section>
-    <footer><span>纸带按需生长。<span id="model-note">BF：8 位回绕，允许负地址。</span></span><details><summary>运行约定与参考</summary><p>连续运行没有累计步数上限，可随时手动暂停。TM 运行时按需扩展纸带。BF 和 P′′ 最多记录 100,000 个非零格，输入与输出最多各记录 65,536 项。修改代码或初始数据会重置运行；自动保存与导出保存的是代码和初始设置。</p><p>默认执行到 , 时暂停询问输入，多个数字用逗号分隔、依次读取。队列用完再次询问；选择“结束输入”后写入 0。也可切回预先输入。P′′ 的 , 是本实验的输入扩展，数值必须小于字母表大小。P′′ 仍向左无限，0 号格为右边界。</p><p>参考：<a href="https://brainfuck.org/brainfuck.html" target="_blank" rel="noreferrer">BF 指令说明</a> · <a href="https://www.cs.unibo.it/~martini/PP/bohm-jac.pdf" target="_blank" rel="noreferrer">Böhm 与 Jacopini 论文 §3</a>。</p></details><span class="version">v0.1.0 · 本地实验</span></footer>
+    <footer><span>纸带按需生长。<span id="model-note">BF：8 位回绕，允许负地址。</span></span><details><summary>运行约定与参考</summary><p>连续运行没有累计步数上限，可随时手动暂停。TM 运行时按需扩展纸带。BF 和 P′′ 最多记录 100,000 个非零格，输入与输出最多各记录 65,536 项。修改代码或初始数据会重置运行；自动保存与导出保存的是代码和初始设置。</p><p>默认执行到 , 时暂停询问输入，多个数字用逗号分隔、依次读取。队列用完再次询问；选择“结束输入”后写入 0。也可切回预先输入。P′′ 的 , 是本实验的输入扩展，数值必须小于字母表大小。P′′ 在本实验中加入向右延伸扩展，纸带可向左右两侧按需生长。</p><p>参考：<a href="https://brainfuck.org/brainfuck.html" target="_blank" rel="noreferrer">BF 指令说明</a> · <a href="https://www.cs.unibo.it/~martini/PP/bohm-jac.pdf" target="_blank" rel="noreferrer">Böhm 与 Jacopini 论文 §3</a>。</p></details><span class="version">v0.1.0 · 本地实验</span></footer>
   </main>
   <dialog id="input-dialog" aria-labelledby="input-dialog-title" aria-describedby="input-dialog-hint">
     <form id="input-form">

@@ -1,5 +1,5 @@
-import { TapeMachine, LANGUAGES, DEFAULT_TM_STATES, LIMITS, compile, validateProject, cellModulus, valueRange, nativeCode, encodeText, convertProgram } from './machine.js';
-import { EXAMPLES } from './examples.js';
+import { TapeMachine, LANGUAGES, DEFAULT_TM_STATES, LIMITS, compile, validateProject, cellModulus, valueRange, nativeCode, convertProgram, conversionBinding, executionResult, verifyConversion } from './machine.js?v=20261204-tape-right';
+import { EXAMPLES } from './examples.js?v=20261204-tape-right';
 
 const $ = id => document.getElementById(id);
 const STORAGE = 'tape-language-lab.projects.v1';
@@ -18,9 +18,11 @@ let saveIssue = '';
 let resumeAfterInput = 'step';
 let convertedCode = null;
 let crossConversion = null;
+let activeConversion = null, conversionController = null, resultViewMachine = null;
 let viewCenter = 0, tapeFrame = 0, tapeTime = 0, drag = null;
 let tapeCells = new Map();
 let instructionProgram = null, instructionPc = -1;
+let instructionText = '', instructionWindowStart = 0, instructionWindowEnd = 0;
 let lastRenderTime = 0;
 let speedSetting = 'turbo';
 try {
@@ -40,6 +42,7 @@ function project() {
     settings.tmStates = Object.fromEntries(Object.keys(DEFAULT_TM_STATES).map(role => [role, $(`tm-${role}`).value.trim()]));
     settings.blankSymbol = $('tm-blank').value.trim();
   }
+  if (activeConversion?.binding === conversionBinding(settings)) settings.conversion = activeConversion;
   return settings;
 }
 function applyTmStates(names = DEFAULT_TM_STATES) {
@@ -71,6 +74,10 @@ async function copyField(field) {
 }
 function pause() { running = false; cancelAnimationFrame(frame); if (state === 'running') state = 'paused'; }
 function createMachine(report = false) {
+  conversionController?.abort();
+  resultViewMachine = null;
+  crossConversion = null;
+  $('conversion-result').hidden = true;
   convertedCode = null; $('native-panel').hidden = true;
   if ($('input-dialog').open) $('input-dialog').close();
   pause(); machine = null; syntaxError = null; outputSize = -1; state = 'ready';
@@ -96,7 +103,7 @@ const bfCommands = [
   ['.', '输出当前格', '十进制显示完整数值'], [',', '读入一个数值', '没有待用数字时询问'], ['[', '进入循环', '当前格为 0 则跳过'], [']', '继续或退出', '当前格非 0 则重复']
 ];
 const pCommands = [
-  ['λ', '改写并左移', '当前格加一回绕，再左移'], ['R', '向右移动', '不能越过 0 号格'], ['(', '进入循环', '当前格为 0 则跳过'], [')', '继续或退出', '当前格非 0 则重复'], [',', '输入扩展', '询问并写入当前格']
+  ['λ', '改写并左移', '当前格加一回绕，再左移'], ['R', '向右移动', '可越过 0 号格，按需扩展纸带'], ['(', '进入循环', '当前格为 0 则跳过'], [')', '继续或退出', '当前格非 0 则重复'], [',', '输入扩展', '询问并写入当前格']
 ];
 const tmCommands = [
   ['L', '左移', '写入后向左移动一格'], ['R', '右移', '写入后向右移动一格'],
@@ -105,6 +112,7 @@ const tmCommands = [
 const tmOutcomes = { halt: '停机', accept: '接受', reject: '拒绝', 'no-rule': '无匹配规则' };
 function applyProject(value) {
   language = value.language;
+  activeConversion = value.conversion ?? null;
   const target = $('conversion-target'), previousTarget = target.value;
   target.replaceChildren(...Object.entries(conversionLanguages)
     .filter(([name]) => name !== language).map(([name, label]) => new Option(label, name)));
@@ -127,7 +135,7 @@ function applyProject(value) {
   $('tm-alphabet').hidden = !isTm;
   $('cell-range').hidden = isTm;
   document.querySelectorAll('[data-language]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.language === language)));
-  $('language-summary').textContent = isP ? 'λ · R · ( ) · 输入扩展 , · 向左无限纸带' : '8 位单元 · 双向无限纸带';
+  $('language-summary').textContent = isP ? 'λ · R · ( ) · 双向纸带扩展 · 输入扩展 ,' : '8 位单元 · 双向无限纸带';
   $('file-name').textContent = isTm ? 'program.tm' : isP ? 'program.pdouble' : 'program.b';
   $('insert-lambda').hidden = !isP; $('symbols-label').hidden = !isP;
   $('cell-bits-label').hidden = language !== 'bf';
@@ -140,7 +148,7 @@ function applyProject(value) {
   const tapePositionHint = isTm ? '第一项放在 0 号格，留空时整条纸带使用设定的空白符号。' : '最后一项放在 0 号格，留空则全为 0。';
   $('initial-tape-hint').textContent = `用空格或逗号分隔${isTm ? '符号' : '数字'}，可以混用。${tapePositionHint}读写头从 0 号格出发。`;
   $('initial-tape').placeholder = isTm ? '例如 红蓝, A01 🔴🔵' : '例如 1 0 1 或 1,0,1';
-  $('tape-direction').textContent = isP ? '← 向左延伸 · 0 号格为右边界' : '← 向两侧按需延伸 →';
+  $('tape-direction').textContent = '← 向两侧按需延伸 →';
   $('bf-io').hidden = language !== 'bf'; $('pdouble-result').hidden = language === 'bf';
   $('pdouble-result-note').hidden = !isP;
   $('tape-result-intro').textContent = isTm ? '输出留在纸带上。' : 'P′′ 的计算结果留在纸带上。';
@@ -182,7 +190,6 @@ function drawTape() {
   const anchor = Math.floor(viewCenter), nextCells = new Map();
   const cells = Array.from({ length: 13 }, (_, offset) => {
     const index = anchor - 6 + offset, value = machine ? machine.display(machine.read(index)) : 0;
-    const boundary = language === 'pdouble' && index > 0;
     let cell = tapeCells.get(index);
     if (!cell) {
       cell = document.createElement('div'); cell.dataset.index = String(index);
@@ -190,11 +197,11 @@ function drawTape() {
       const digits = document.createElement('span'); digits.className = 'cell-digits'; number.append(digits);
       cell.append(number, document.createElement('small'));
     }
-    cell.className = `cell${index === pointer ? ' current' : ''}${value !== blank ? ' nonzero' : ''}${boundary ? ' boundary' : ''}`;
+    cell.className = `cell${index === pointer ? ' current' : ''}${value !== blank ? ' nonzero' : ''}`;
     cell.firstElementChild.className = `value${String(value).length > 3 ? ' large-number' : ''}`;
-    cell.querySelector('.cell-digits').textContent = boundary ? '边界' : value;
-    cell.lastElementChild.textContent = boundary ? '—' : index;
-    cell.setAttribute('aria-label', boundary ? '右边界外' : `${index} 号格：${value}${index === pointer ? '，当前指针' : ''}`);
+    cell.querySelector('.cell-digits').textContent = value;
+    cell.lastElementChild.textContent = index;
+    cell.setAttribute('aria-label', `${index} 号格：${value}${index === pointer ? '，当前指针' : ''}`);
     nextCells.set(index, cell);
     return cell;
   });
@@ -204,7 +211,7 @@ function drawTape() {
   track.style.width = `${13 * pitch - gap}px`;
   track.style.transform = `translate3d(${(-2 - (viewCenter - anchor)) * pitch}px, 0, 0)`;
   viewport.dataset.viewCenter = String(viewCenter); viewport.dataset.targetCenter = String(center);
-  $('tape-range').textContent = `${Math.floor(viewCenter - 4)} … ${language === 'pdouble' ? Math.min(0, Math.ceil(viewCenter + 4)) : Math.ceil(viewCenter + 4)}`;
+  $('tape-range').textContent = `${Math.floor(viewCenter - 4)} … ${Math.ceil(viewCenter + 4)}`;
   $('follow').setAttribute('aria-pressed', String(follow));
 }
 function animateTape(time) {
@@ -219,7 +226,6 @@ function animateTape(time) {
 function renderTape({ smooth = false } = {}) {
   if (drag && !drag.active) center = drag.center;
   else if (follow) center = machine?.pointer ?? 0;
-  if (language === 'pdouble') center = Math.min(-4, center);
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (drag || reducedMotion || !(follow || smooth || tapeFrame)) {
     stopTapeAnimation(); viewCenter = center;
@@ -232,7 +238,8 @@ function paintInstructionCursor({ scroll = true } = {}) {
   cursor.hidden = !program || machine.done || !program.ops.length;
   if (cursor.hidden || !code.firstChild) return;
   const range = document.createRange();
-  const markerOffset = program.listingOffsets?.[pc] ?? pc;
+  const markerOffset = (program.listingOffsets?.[pc] ?? pc) - instructionWindowStart;
+  if (markerOffset < 0 || markerOffset >= code.firstChild.length) { cursor.hidden = true; return; }
   range.setStart(code.firstChild, markerOffset); range.setEnd(code.firstChild, markerOffset + 1);
   const glyph = range.getBoundingClientRect(), content = $('instruction-content'), bounds = content.getBoundingClientRect();
   const x = glyph.left - bounds.left, y = glyph.top - bounds.top;
@@ -266,12 +273,23 @@ function renderInstruction() {
   const changedProgram = program !== instructionProgram;
   if (changedProgram) {
     instructionProgram = program;
-    const expanded = program?.ops.join(isTm ? '\n' : '') || '—';
-    if ($('instruction-code').textContent !== expanded) $('instruction-code').textContent = expanded;
+    instructionText = program?.ops.join(isTm ? '\n' : '') || '—';
+    instructionWindowStart = 0; instructionWindowEnd = 0;
     $('instruction').scrollTop = 0;
     instructionPc = -1;
   }
-  if (instructionPc !== pc || changedProgram) { paintInstructionCursor(); instructionPc = pc; }
+  const marker = program?.listingOffsets?.[pc] ?? (machine?.done ? instructionText.length - 1 : pc);
+  const shiftWindow = changedProgram || !instructionWindowEnd || marker < instructionWindowStart || marker >= instructionWindowEnd ||
+    (instructionText.length > 4000 && (marker < instructionWindowStart + 200 && instructionWindowStart > 0 || marker > instructionWindowEnd - 200 && instructionWindowEnd < instructionText.length));
+  if (shiftWindow) {
+    instructionWindowStart = instructionText.length > 4000 ? Math.max(0, marker - 1000) : 0;
+    instructionWindowEnd = Math.min(instructionText.length, instructionWindowStart + 4000);
+    $('instruction-code').textContent = instructionText.slice(instructionWindowStart, instructionWindowEnd);
+    $('instruction').scrollTop = 0;
+  }
+  $('instruction-heading').textContent = instructionText.length > 4000 ? '执行位置附近的代码 · 完整代码在编辑器中' : isTm ? '转移规则 · 蓝色标记下一条' : '展开后的代码 · 蓝色标记执行位置';
+  $('instruction').setAttribute('aria-label', instructionText.length > 4000 ? '执行位置附近的代码，完整代码保留在编辑器中' : isTm ? '完整转移规则，蓝色标记下一条' : '展开后的完整代码，蓝色标记下一条');
+  if (instructionPc !== pc || changedProgram || shiftWindow) { paintInstructionCursor(); instructionPc = pc; }
   if (isTm) {
     let help = syntaxError?.message ?? machine?.error ?? '填写状态转移规则后即可运行。';
     if (machine && !machine.error) {
@@ -292,6 +310,14 @@ function renderInstruction() {
   $('instruction-help').textContent = machine.error || `${program.ops[pc]}  ${entry[1]} · ${entry[2]}`;
 }
 function renderOutput() {
+  $('converted-result').hidden = !machine?.conversion;
+  if (machine?.conversion && resultViewMachine !== machine) {
+    if (machine.done || machine.error) {
+      try { $('converted-result-value').textContent = formatExecution(executionResult(machine)); }
+      catch (error) { $('converted-result-value').textContent = `无法读取结果：${error.message}`; }
+      resultViewMachine = machine;
+    } else $('converted-result-value').textContent = '运行尚未结束，暂不把中间纸带当作最终结果。';
+  }
   const remaining = Math.max(0, (machine?.input.length ?? 0) - (machine?.inputAt ?? 0));
   $('io-progress').textContent = `已读取 ${machine?.inputAt ?? 0} 个数值，队列剩余 ${remaining} 个。${$('input-policy').value === 'ask' ? (machine?.inputEnded ? '已结束输入，之后读入 0。' : '队列用完时暂停询问。') : '预先输入耗尽后读入 0。'}`;
   if (language !== 'bf') {
@@ -332,9 +358,9 @@ function render() {
     } catch { /* Invalid numeric settings are reported by the machine. */ }
   }
   const rangeText = inputMaximum === null ? '请检查单元设置' : `${inputMinimum}～${inputMaximum}`;
-  $('language-summary').textContent = isTm ? '确定性状态转移 · 双向无限纸带' : language === 'bf' ? `${bits} 位${signed ? '有符号' : '无符号'}单元 · 双向无限纸带` : 'λ · R · ( ) · 输入扩展 , · 向左无限纸带';
+  $('language-summary').textContent = isTm ? '确定性状态转移 · 双向无限纸带' : language === 'bf' ? `${bits} 位${signed ? '有符号' : '无符号'}单元 · 双向无限纸带` : 'λ · R · ( ) · 双向纸带扩展 · 输入扩展 ,';
   $('cell-range').textContent = inputMaximum === null ? rangeText : `有效范围：${rangeText}`;
-  $('model-note').textContent = isTm ? `TM 的空白符号为 ${machine?.blankSymbol ?? '—'}。` : language === 'bf' ? `BF：${bits} 位回绕，十进制输出完整值，文本/HEX 取低 8 位。` : 'P′′：有限字母表，0 表示空白。';
+  $('model-note').textContent = isTm ? `TM 的空白符号为 ${machine?.blankSymbol ?? '—'}。` : language === 'bf' ? `BF：${bits} 位回绕，十进制输出完整值，文本/HEX 取低 8 位。` : 'P′′：有限字母表，0 表示空白；双向纸带为本实验扩展。';
   const inputHints = {
     text: ['在这里输入程序要读取的内容…', '文字会转换成 UTF-8 字节，例如数字 3 会读成字符编码 51。'],
     hex: ['例如 48 69 0A', '每项为两位十六进制字节，用空格或换行分隔。'],
@@ -515,54 +541,90 @@ $('use-native').addEventListener('click', () => {
   $('source').value = convertedCode; $('functions-enabled').checked = false;
   createMachine(); persist(); message('已将编辑器替换为原始代码，函数扩展已关闭。');
 });
-const encodingSymbols = () => ['encoding-zero', 'encoding-one', 'encoding-two'].map(id => $(id).value.trim());
-function conversionTapeGuide(result) {
-  const { layout, wordWidth } = result;
-  const word = wordWidth ? `原数值纸带的 x 号格对应 TM 的 −x × ${wordWidth} 号起，共 ${wordWidth} 位，从低位到高位。${language === 'pdouble' ? 'E0、E1 标记 P′′ 的右边界。' : ''}` : '';
-  if (!layout) return word;
-  const { symbols, block, positive, negative, outcome } = layout;
-  const legend = symbols.map((symbol, id) => {
-    const digits = [...id.toString(2).padStart(positive.length, '0')].reverse().join('');
-    return `${symbol} = ${digits}`;
-  });
-  return [word, `每 ${block} 格为一块，从 0 向左排。第 j 块存 TM 的 j 号格和 −j−1 号格。`,
-    `相对块起点的位偏移（低位到高位）`, `j 号格 ${positive.join('、')}`, `−j−1 号格 ${negative.join('、')}`,
-    `停机时读写头所在块的结果位 ${outcome.join('、')}。00 无匹配规则，10 普通停机，01 接受，11 拒绝。`, ...legend]
-    .filter(Boolean).join('\n');
+function formatExecution(result) {
+  const outcomes = { halt: '正常结束', accept: '接受', reject: '拒绝', 'no-rule': '没有匹配规则', error: '执行错误' };
+  const text = new TextDecoder().decode(Uint8Array.from(result.output));
+  const tape = result.tape.slice(0, 200).map(([position, value]) => `[${position}] = ${typeof value === 'string' ? JSON.stringify(value) : value}`).join('    ');
+  return [`结束状态：${outcomes[result.outcome] ?? result.outcome}`, `指针位置：${result.pointer}`,
+    `文字输出：${JSON.stringify(text)}`, `数值输出：${result.numericOutput.join(' ') || '（无）'}`,
+    `已读取输入：${result.inputAt} 项`, `纸带：${tape || `全部为空白 ${JSON.stringify(result.blank)}`}${result.tape.length > 200 ? '\n…显示前 200 格，对照时比较了全部格子。' : ''}`,
+    result.error ? `错误：${result.error}` : ''].filter(Boolean).join('\n');
 }
 $('project-encoding').addEventListener('input', () => encodingStatus());
-$('convert-program').addEventListener('click', () => {
+$('conversion-target').addEventListener('change', () => {
+  conversionController?.abort(); crossConversion = null; $('conversion-result').hidden = true;
+});
+$('cancel-conversion').addEventListener('click', () => conversionController?.abort());
+$('convert-program').addEventListener('click', async () => {
+  conversionController?.abort();
+  const controller = new AbortController(); conversionController = controller;
+  crossConversion = null;
+  $('conversion-result').hidden = true;
+  $('convert-program').disabled = true; $('cancel-conversion').hidden = false;
+  $('load-converted-program').disabled = true; $('download-converted-program').disabled = true;
+  pause(); render();
   try {
+    const original = project();
     const target = $('conversion-target').value;
-    const result = convertProgram(project(), target);
+    const result = convertProgram(original, target);
     const converted = result.project, targetLabel = conversionLanguages[target];
-    $('encoded-project').value = encodeText(converted.source, encodingSymbols());
     $('converted-program').value = converted.source;
     $('conversion-initial').value = converted.initialTape;
     $('conversion-initial-label').hidden = target !== 'tm';
-    $('conversion-layout').textContent = conversionTapeGuide(result);
     const settings = target === 'tm'
       ? `初始状态 ${converted.tmStates.start} · 空白符号 ${converted.blankSymbol} · 停机 ${converted.tmStates.halt}${converted.tmStates.reject ? ` · 拒绝 ${converted.tmStates.reject}` : ''}`
       : `${target === 'bf' ? '8 位单元' : '二元字母表'} · 从空白纸带运行，源码会写入初始内容`;
     $('conversion-settings').textContent = `${conversionLanguages[language]} → ${targetLabel} · ${settings}`;
-    crossConversion = converted;
     $('conversion-result').hidden = false;
-    encodingStatus(`已生成 ${targetLabel} 源码。`);
+    $('conversion-before').textContent = '正在实际执行源程序…';
+    $('conversion-after').textContent = '正在实际执行目标程序…';
+    $('conversion-verdict').textContent = '尚未验证，等待两边执行结束。';
+    const checked = await verifyConversion(original, converted, {
+      signal: controller.signal,
+      onProgress: ({sourceSteps, targetSteps}) => encodingStatus(`正在对照：源程序 ${sourceSteps.toLocaleString()} 步，目标 ${targetSteps.toLocaleString()} 步。`)
+    });
+    if (controller.signal.aborted) { encodingStatus('对照已取消，没有判定结果相同。'); return; }
+    if (checked.before) $('conversion-before').textContent = formatExecution(checked.before);
+    if (checked.after) $('conversion-after').textContent = formatExecution(checked.after);
+    if (checked.status === 'equal' && !checked.before.error) {
+      crossConversion = converted;
+      $('load-converted-program').disabled = false; $('download-converted-program').disabled = false;
+      $('conversion-verdict').textContent = '本次实际运行结果一致：输出、全部纸带、指针、输入读取数量和结束状态均相同。';
+      encodingStatus(`已实际运行并核对 ${targetLabel} 的结果。源程序 ${checked.sourceSteps.toLocaleString()} 步，目标程序 ${checked.targetSteps.toLocaleString()} 步。`);
+    } else {
+      const problem = checked.status === 'different' ? `实际结果不同：${checked.differences.join('、')}。不能作为成功转换使用。`
+        : checked.status === 'needs-input' ? '缺少实际输入，未完成对照。'
+        : checked.before?.error ? '源程序执行出错，不能作为成功转换使用。'
+        : '对照尚未跑完，不能判定结果相同。可缩小程序或数据后重试。';
+      $('conversion-verdict').textContent = problem; encodingStatus(problem, true);
+    }
   } catch (error) {
     crossConversion = null;
     $('conversion-result').hidden = true;
     encodingStatus(error.message, true);
+  } finally {
+    if (conversionController === controller) {
+      $('convert-program').disabled = false; $('cancel-conversion').hidden = true;
+    }
   }
 });
-for (const [button, field] of [['copy-encoding', 'encoded-project'], ['copy-converted-program', 'converted-program']]) {
+for (const [button, field] of [['copy-converted-program', 'converted-program']]) {
   $(button).addEventListener('click', async () => {
     encodingStatus(await copyField($(field)) ? '已复制。' : '已选中结果，可手动复制。');
   });
 }
 $('load-converted-program').addEventListener('click', () => {
   if (!crossConversion) return;
-  loadProject(crossConversion);
-  encodingStatus(`已载入 ${conversionLanguages[crossConversion.language]}，可运行或单步执行。`);
+  const converted = crossConversion;
+  loadProject(converted);
+  encodingStatus(`已载入 ${conversionLanguages[converted.language]}，可运行或单步执行。`);
+});
+$('download-converted-program').addEventListener('click', () => {
+  if (!crossConversion) return;
+  const blob = new Blob([JSON.stringify(validateProject(crossConversion), null, 2)], {type:'application/json'});
+  const link = document.createElement('a'), url = URL.createObjectURL(blob);
+  link.href = url; link.download = `tape-lab-converted-${crossConversion.language}.json`; link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 const tapeViewport = $('tape-viewport');
 tapeViewport.addEventListener('pointerdown', event => {
@@ -581,7 +643,6 @@ tapeViewport.addEventListener('pointermove', event => {
   drag.active = true; follow = false;
   tapeViewport.classList.add('dragging');
   center = Math.max(-Number.MAX_SAFE_INTEGER + 8, Math.min(Number.MAX_SAFE_INTEGER - 8, drag.center - dx / drag.pitch));
-  if (language === 'pdouble') center = Math.min(-4, center);
   renderTape();
 });
 function endTapeDrag(event) {
@@ -594,7 +655,6 @@ for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) tapeVi
 tapeViewport.addEventListener('keydown', event => {
   if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
   event.preventDefault(); follow = false; center += event.key === 'ArrowLeft' ? -1 : 1;
-  if (language === 'pdouble') center = Math.min(-4, center);
   renderTape({ smooth: true });
 });
 $('follow').addEventListener('click', () => {

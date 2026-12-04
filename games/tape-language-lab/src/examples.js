@@ -25,7 +25,8 @@ export const EXAMPLES = {
     { name: '用加一实现减一', description: '模 4 时，连续加三等于减一。定义 dec 并调用两次，0 号格从 3 变为 1。', source: 'fn dec { λRλRλR }\n@dec @dec', input: '', initialTape: '3', symbols: 4, functionsEnabled: true },
     { name: '逐格翻转二进制', description: '二元字母表中加一会翻转 0 和 1。由右向左处理三格，把 101 改成 010。', source: 'λλλ', input: '', initialTape: '1 0 1', symbols: 2 },
     { name: '保持原值向左移动', description: '模 4 时让同一格加四次会恢复原值，最后一次 λ 再左移。调用两次后，纸带仍为 1 2 3，读写头到达 −2。', source: 'fn left { λRλRλRλ }\n@left @left', input: '', initialTape: '1 2 3', symbols: 4, functionsEnabled: true },
-    { name: '读入数字再加二（扩展）', description: '使用预置的十进制数值 5，读入后通过两次 λR 加二。最后 0 号格为 7；逗号是本实验的输入扩展。', source: ',λRλR', input: '5', inputMode: 'decimal', inputPolicy: 'preset', initialTape: '', symbols: 16 }
+    { name: '读入数字再加二（扩展）', description: '使用预置的十进制数值 5，读入后通过两次 λR 加二。最后 0 号格为 7；逗号是本实验的输入扩展。', source: ',λRλR', input: '5', inputMode: 'decimal', inputPolicy: 'preset', initialTape: '', symbols: 16 },
+    { name: '向右延伸：写下三个 1', description: 'R 可以越过 0 号格并向右扩展；λ 仍将当前格加一再左移。最后 1、2、3 号格各为 1，读写头停在 2 号格。双向纸带是本实验的扩展。', source: 'RλRRλRRλ', input: '', initialTape: '', symbols: 4 }
   ],
   tm: [
     { name: '一元数加一', description: '从 0 号格开始向右数 1，遇到空白 0 就写入 1 并停机。三个 1 会变成四个。', source: 'q0 1 -> q0 1 R\nq0 0 -> halt 1 N', input: '', initialTape: '1 1 1', symbols: 2 },

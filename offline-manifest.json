@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "baseline": "dc1b23714041fa8fc19ec5d89df067252ac8a67f",
+  "baseline": "0a465ed0bbb23e589ee21c7fa7b3359b790c22dc",
   "files": [
     {
       "path": ".nojekyll",
@@ -1329,8 +1329,8 @@
     },
     {
       "path": "games/tape-language-lab/index.html",
-      "bytes": 16463,
-      "sha256": "8b54d9f6cbc3d6a0754e6ae118529d264be9a3f2d571dc4fd5ac7caf1da225ca"
+      "bytes": 16571,
+      "sha256": "edfbb08308925270f60ef2e4d3266acb0d5c0e49bea3d4a81941262a3af4ea1c"
     },
     {
       "path": "games/tape-language-lab/LICENSE",
@@ -1339,23 +1339,23 @@
     },
     {
       "path": "games/tape-language-lab/src/app.js",
-      "bytes": 39710,
-      "sha256": "99c05aeb5f7576754166865bcd7440b5e0efe80f99d8925423754a69c3f8e7be"
+      "bytes": 44439,
+      "sha256": "3511917df498db14ad4a9f28c39bb9e6e09301a64eca7b198105e5a166ba440f"
     },
     {
       "path": "games/tape-language-lab/src/examples.js",
-      "bytes": 9747,
-      "sha256": "4765ec622d71e805b702c20c6076836f0f03cf23102f7fec8032ad47cd131ee4"
+      "bytes": 10048,
+      "sha256": "50a3d9f11c93e95c49b5864728b976cbb9526283f37a0f0256b9fffa4acb8a3d"
     },
     {
       "path": "games/tape-language-lab/src/machine.js",
-      "bytes": 37532,
-      "sha256": "07d36d3b891e28e465e21623c54adea25c3850b2a2e632780dd7ec63345be368"
+      "bytes": 65962,
+      "sha256": "8f4af0b7461fbaa54f7d8cc42871aa00b2fc814e7786ff0d5f0574438d26ae58"
     },
     {
       "path": "games/tape-language-lab/style.css",
-      "bytes": 22262,
-      "sha256": "6190f226a20459d6572349b08b79b09b6fa5505edb1dab47085604e8e0bc3db5"
+      "bytes": 22947,
+      "sha256": "ee07d747a7aa22b3566e10aa6823ff3471c5c09a575be2779dcfa247398378e2"
     },
     {
       "path": "games/territory-conquest/app.js",
