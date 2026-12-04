@@ -242,11 +242,18 @@ export function parseTape(text, modulus, signed = false) {
   });
 }
 
+function initialTapeIndex(start, isTm, count) {
+  const first = start === undefined ? (isTm ? 0 : Math.min(0, 1 - count)) : start;
+  if (!Number.isSafeInteger(first) || count && !Number.isSafeInteger(first + (count - 1))) throw new Error('输入起始格及最后一格必须在精确整数范围内，请填写整数。');
+  return first;
+}
+
 export function validateProject(value) {
   if (!value || value.format !== 'tape-language-lab' || value.version !== 1 || !Object.hasOwn(LANGUAGES, value.language)) throw new Error('这不是受支持的编程语言实验文件。');
   for (const key of ['source', 'input', 'initialTape']) if (typeof value[key] !== 'string') throw new Error('实验文件缺少代码、输入或初始纸带。');
   if (!['text', 'hex', 'decimal'].includes(value.inputMode)) throw new Error('输入格式无效。');
   if (value.inputPolicy !== undefined && !['ask', 'preset'].includes(value.inputPolicy)) throw new Error('输入方式无效。');
+  if (value.askInputMode !== undefined && !['text', 'hex', 'decimal'].includes(value.askInputMode)) throw new Error('运行时输入格式无效。');
   const isTm = value.language === 'tm';
   const modulus = isTm ? null : cellModulus(value.language, value.symbols, value.cellBits ?? 8);
   if (value.signedCells !== undefined && typeof value.signedCells !== 'boolean') throw new Error('有符号数设置无效。');
@@ -259,11 +266,13 @@ export function validateProject(value) {
     const input = parseInput(value.input, value.inputMode, modulus, signed);
     if ([...input].some(number => number >= modulus)) throw new Error(`输入必须在 0～${modulus - 1} 范围内。`);
   }
-  if (isTm) tapeTokens(value.initialTape);
-  else parseTape(value.initialTape, modulus, signed);
+  const initialValues = isTm ? tapeTokens(value.initialTape) : parseTape(value.initialTape, modulus, signed);
+  initialTapeIndex(value.initialTapeStart, isTm, initialValues.length);
   const keys = ['format', 'version', 'language', 'source', 'input', 'initialTape', 'inputMode'];
   if (!isTm) keys.push('symbols');
   if (value.inputPolicy !== undefined) keys.push('inputPolicy');
+  if (value.askInputMode !== undefined) keys.push('askInputMode');
+  if (value.initialTapeStart !== undefined) keys.push('initialTapeStart');
   if (value.cellBits !== undefined) keys.push('cellBits');
   if (value.signedCells !== undefined) keys.push('signedCells');
   if (value.functionsEnabled !== undefined) keys.push('functionsEnabled');
@@ -328,7 +337,7 @@ export function decodeProject(code, symbols = ['0', '1', '2']) {
 }
 
 export class TapeMachine {
-  constructor({ source = '', language = 'bf', input = '', inputMode = 'text', inputPolicy = 'preset', initialTape = '', symbols = 2, cellBits = 8, signedCells = false, functionsEnabled = false, tmStates, blankSymbol, conversion } = {}) {
+  constructor({ source = '', language = 'bf', input = '', inputMode = 'text', inputPolicy = 'preset', initialTape = '', initialTapeStart, symbols = 2, cellBits = 8, signedCells = false, functionsEnabled = false, tmStates, blankSymbol, conversion } = {}) {
     this.language = language;
     this.conversion = conversion;
     const isTm = language === 'tm';
@@ -346,12 +355,13 @@ export class TapeMachine {
     this.minVisited = 0; this.maxVisited = 0; this.lastWrite = null;
     this.error = null;
     const values = isTm ? tapeTokens(initialTape) : parseTape(initialTape, this.modulus, this.signedCells);
-    const firstIndex = isTm ? 0 : Math.min(0, 1 - values.length);
+    const firstIndex = initialTapeIndex(initialTapeStart, isTm, values.length);
+    this.initialTapeStart = firstIndex;
     values.forEach((value, i) => { if (value !== this.blankSymbol) this.cells.set(firstIndex + i, value); });
-    this.minVisited = firstIndex;
+    this.minVisited = values.length ? Math.min(0, firstIndex) : 0;
+    this.maxVisited = values.length ? Math.max(0, firstIndex + (values.length - 1)) : 0;
     if (isTm) {
       this.alphabet = new Set([this.blankSymbol, ...values, ...this.program.ruleSymbols]);
-      this.maxVisited = Math.max(0, values.length - 1);
       this.tmState = this.program.start;
       this.selectTransition();
     }
@@ -360,10 +370,11 @@ export class TapeMachine {
   get value() { return this.read(this.pointer); }
   read(index) { return this.cells.get(index) ?? this.blankSymbol; }
   display(value) { return this.signedCells && value >= this.modulus / 2 ? value - this.modulus : value; }
-  provideInput(text) {
+  provideInput(text, mode = 'decimal') {
     if (!this.waitingForInput) throw new Error('当前没有等待输入。');
-    const values = decimalValues(text, this.modulus, this.signedCells);
-    if (!values.length) throw new Error('请至少输入一个数字，或选择“结束输入”。');
+    const values = Array.from(parseInput(text, mode, this.modulus, this.signedCells));
+    if (!values.length) throw new Error('请至少输入一项内容，或选择“结束输入”。');
+    if (values.some(value => value >= this.modulus)) throw new Error(`输入值超出当前范围 0～${this.modulus - 1}。文字与 HEX 按字节输入，可将字母表大小设为 256 或更大，或改用范围内的十进制数字。`);
     if (this.input.length + values.length > LIMITS.input) throw new Error('本次运行输入最多 65,536 个数值。');
     this.input = this.input.concat(values); this.waitingForInput = false;
   }
@@ -457,7 +468,8 @@ function numericToTm(machine) {
   const width = widthOf(modulus), positions = indices(width);
   const io = program.ops.findIndex(op => op === ',' || op === '.');
   if (io !== -1) return numericIoToTm(machine);
-  if ((1 - machine.minVisited) * width > LIMITS.cells) throw new Error('按位展开后的初始纸带超过 100,000 格。');
+  const initialSize = (machine.maxVisited - machine.minVisited + 1) * width;
+  if (!Number.isSafeInteger(initialSize) || initialSize > LIMITS.cells) throw new Error('按位展开后的初始纸带超过 100,000 格。请缩小输入位置之间的跨度。');
   const rules = [];
   let length = 0;
   const stateOf = index => index >= program.ops.length ? 'halt' : `pc.${index}`;
@@ -534,7 +546,7 @@ function numericToTm(machine) {
   });
 
   const initial = [];
-  for (let index = 0; index >= machine.minVisited; index--) {
+  for (let index = machine.maxVisited; index >= machine.minVisited; index--) {
     const value = machine.read(index);
     for (const offset of positions) {
       initial.push(String(bit(value, offset)));
@@ -542,6 +554,7 @@ function numericToTm(machine) {
   }
   return generatedProject('tm', rules.join('\n'), {
     blankSymbol: '0', initialTape: initial.join(' '),
+    ...(machine.maxVisited ? { initialTapeStart: -machine.maxVisited * width } : {}),
     tmStates: { start: stateOf(0), halt: 'halt', accept: '', reject: '' }
   });
 }
@@ -735,7 +748,9 @@ class BinaryCode {
   }
   at(position) {
     const distance = position - this.position;
-    this.emit((distance < 0 ? this.instructions.left : this.instructions.right).repeat(Math.abs(distance)));
+    const instruction = distance < 0 ? this.instructions.left : this.instructions.right;
+    if (!Number.isSafeInteger(distance) || this.length + Math.abs(distance) * instruction.length > LIMITS.source) throw new Error('目标程序的纸带跨度过大，生成的移动指令超过源码长度上限。');
+    this.emit(instruction.repeat(Math.abs(distance)));
     this.position = position;
   }
   write(position, value) {
@@ -830,8 +845,8 @@ function tmToBinary(machine, target) {
 
   code.write(origin, 1);
   for (const [index, symbol] of machine.cells) {
-    const id = symbolIds.get(symbol), base = -index * block;
-    positive.forEach((position, digit) => { if (bit(id, digit)) code.write(base + position, 1); });
+    const id = symbolIds.get(symbol), base = -(index < 0 ? -index - 1 : index) * block;
+    (index < 0 ? negative : positive).forEach((position, digit) => { if (bit(id, digit)) code.write(base + position, 1); });
   }
   if (machine.done) {
     update(outcome, 0, outcomeCodes[machine.tmStop] ?? 0);
@@ -1036,11 +1051,14 @@ export function convertProgram(project, target) {
 // Bind a display decoder to the exact executable and machine settings. Editing
 // the target invalidates it; no original program or recorded answer is stored.
 export function conversionBinding(project) {
-  const text = JSON.stringify([
+  const fields = [
     project.language, project.source, project.initialTape, project.cellBits ?? 8,
     project.symbols ?? 2, project.blankSymbol ?? '0', project.functionsEnabled ?? false,
     project.signedCells ?? false, normalizeTmStates(project.tmStates)
-  ]);
+  ];
+  // Keep previously exported bindings valid when the legacy placement is used.
+  if (project.initialTapeStart !== undefined) fields.push('initialTapeStart', project.initialTapeStart);
+  const text = JSON.stringify(fields);
   let a = 2166136261, b = 2246822507;
   for (let i = 0; i < text.length; i++) {
     a = Math.imul(a ^ text.charCodeAt(i), 16777619);

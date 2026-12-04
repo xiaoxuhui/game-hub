@@ -16,6 +16,111 @@ function run(settings) {
   return machine;
 }
 
+test('P double prime interactive input accepts matching UTF-8 and HEX byte queues', () => {
+  const results = [];
+  for (const [mode, text] of [['text', '你'], ['hex', 'E4 BD A0']]) {
+    const machine = new TapeMachine({ language: 'pdouble', source: ',λ,λ,λ', symbols: 256, inputPolicy: 'ask' });
+    assert.equal(machine.step(), false); assert.equal(machine.waitingForInput, true);
+    machine.provideInput(text, mode);
+    while (!machine.done) assert.equal(machine.step(), true);
+    results.push(executionResult(machine));
+    assert.equal(machine.inputAt, 3);
+    assert.deepEqual(executionResult(machine).tape, [[-2, 161], [-1, 190], [0, 229]]);
+  }
+  assert.deepEqual(results[0], results[1]);
+});
+
+test('interactive input can change format between reads without restarting the program', () => {
+  const machine = new TapeMachine({ language: 'pdouble', source: ',R,R,', symbols: 256, inputPolicy: 'ask' });
+  for (const [mode, text] of [['decimal', '1'], ['text', 'A'], ['hex', 'FF']]) {
+    while (!machine.waitingForInput && !machine.done) machine.step();
+    assert.equal(machine.waitingForInput, true);
+    machine.provideInput(text, mode); assert.equal(machine.step(), true);
+  }
+  assert.equal(machine.done, true);
+  assert.deepEqual(executionResult(machine).tape, [[0, 1], [1, 65], [2, 255]]);
+});
+
+test('invalid or out-of-range interactive input leaves the paused queue untouched', () => {
+  const machine = new TapeMachine({ language: 'pdouble', source: ',', symbols: 2, inputPolicy: 'ask' });
+  machine.step();
+  assert.throws(() => machine.provideInput('A', 'text'), /字母表/);
+  assert.throws(() => machine.provideInput('E', 'hex'), /完整字节/);
+  assert.equal(machine.waitingForInput, true); assert.equal(machine.input.length, 0);
+  assert.equal(machine.pointer, 0); assert.equal(machine.steps, 0);
+  machine.provideInput('1'); machine.step(); assert.equal(machine.value, 1);
+});
+
+test('interactive input format survives project export and import', () => {
+  const original = project({ language: 'pdouble', source: ',', symbols: 256, inputPolicy: 'ask', askInputMode: 'hex' });
+  assert.equal(validateProject(JSON.parse(JSON.stringify(original))).askInputMode, 'hex');
+  assert.throws(() => validateProject({ ...original, askInputMode: 'invalid' }), /运行时输入格式/);
+});
+
+test('initial input begins at the chosen positive or negative cell while the read head stays at zero', () => {
+  for (const language of ['bf', 'pdouble', 'tm']) for (const start of [5, 0, -5]) {
+    const settings = project({ language, source: '', initialTape: '1,2,3', symbols: 4, initialTapeStart: start });
+    const restored = validateProject(JSON.parse(JSON.stringify(settings)));
+    const machine = new TapeMachine(restored);
+    assert.deepEqual([...machine.cells.keys()], [start, start + 1, start + 2]);
+    assert.equal(machine.pointer, 0); assert.equal(machine.initialTapeStart, start);
+  }
+});
+
+test('projects without an input start retain their legacy placement', () => {
+  for (const language of ['bf', 'pdouble', 'tm']) {
+    const restored = validateProject(project({ language, source: '', initialTape: '1 2 3', symbols: 4 }));
+    assert.equal(Object.hasOwn(restored, 'initialTapeStart'), false);
+    assert.deepEqual([...new TapeMachine(restored).cells.keys()], language === 'tm' ? [0, 1, 2] : [-2, -1, 0]);
+  }
+});
+
+test('input start rejects fractions, strings, null and coordinate overflow', () => {
+  const base = project({ language: 'pdouble', source: '', symbols: 4, initialTape: '1 2 3' });
+  for (const initialTapeStart of [1.5, '5', null, Number.MAX_SAFE_INTEGER - 1]) {
+    assert.throws(() => validateProject({ ...base, initialTapeStart }), /输入起始格/);
+    assert.throws(() => new TapeMachine({ ...base, initialTapeStart }), /输入起始格/);
+  }
+});
+
+test('shifted numeric initial input survives both conversion destinations and export/import', async () => {
+  for (const language of ['bf', 'pdouble']) {
+    const original = project({ language, source: language === 'bf' ? '>>>>>+' : 'RRRRRλR', symbols: 4, initialTape: '1 2 3', initialTapeStart: 5 });
+    for (const target of ['bf', 'pdouble', 'tm'].filter(name => name !== language)) {
+      const converted = validateProject(JSON.parse(JSON.stringify(convertProgram(original, target).project)));
+      const checked = await verifyConversion(original, converted);
+      assert.equal(checked.status, 'equal', JSON.stringify(checked));
+      assert.deepEqual(checked.before.tape, [[5, 2], [6, 2], [7, 3]]);
+    }
+  }
+});
+
+test('TM symbols seeded left of zero survive native BF and P double prime conversion', async () => {
+  const original = project({ language: 'tm', blankSymbol: '_', initialTape: '汉 乙 丙', initialTapeStart: -3,
+    source: 'q0 _ -> walk1 _ L\nwalk1 丙 -> walk2 丙 L\nwalk2 乙 -> check 乙 L\ncheck 汉 -> halt 字 N' });
+  for (const target of ['bf', 'pdouble']) {
+    const converted = validateProject(JSON.parse(JSON.stringify(convertProgram(original, target).project)));
+    const checked = await verifyConversion(original, converted);
+    assert.equal(checked.status, 'equal', JSON.stringify(checked));
+    assert.deepEqual(checked.after.tape, [[-3, '字'], [-2, '乙'], [-1, '丙']]);
+  }
+});
+
+test('shifted initial input remains intact when converted programs also read and output input', async () => {
+  for (const language of ['bf', 'pdouble']) {
+    const original = project({ language, source: language === 'bf' ? '>,.<,.' : 'R,λRR,λ', symbols: 256, initialTape: '1 2 3', initialTapeStart: 5, input: '4,2', inputMode: 'decimal', inputPolicy: 'preset' });
+    for (const target of ['tm', language === 'bf' ? 'pdouble' : 'bf']) assert.equal((await verifyConversion(original, convertProgram(original, target).project)).status, 'equal');
+  }
+});
+
+test('changing a converted input position invalidates its decoder and excessive spans fail before allocating moves', () => {
+  const original = project({ language: 'bf', source: '+', initialTape: '1', initialTapeStart: 5 });
+  const converted = convertProgram(original, 'tm').project;
+  assert.throws(() => validateProject({ ...converted, initialTapeStart: 0 }), /已改变/);
+  const far = { ...original, initialTapeStart: 100000000 };
+  for (const target of ['tm', 'pdouble']) assert.throws(() => convertProgram(far, target), /跨度|100,000/);
+});
+
 function readBinary(machine, layout, position) {
   const block = (position < 0 ? -position - 1 : position) * -layout.block;
   const offsets = position < 0 ? layout.negative : layout.positive;
