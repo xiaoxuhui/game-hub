@@ -1,5 +1,5 @@
-import { TapeMachine, LANGUAGES, DEFAULT_TM_STATES, LIMITS, compile, validateProject, cellModulus, valueRange, nativeCode, convertProgram, conversionBinding, executionResult, verifyConversion } from './machine.js?v=20261204-tape-input';
-import { EXAMPLES } from './examples.js?v=20261204-tape-input';
+import { TapeMachine, LANGUAGES, DEFAULT_TM_STATES, LIMITS, compile, validateProject, cellModulus, valueRange, nativeCode, convertProgram, conversionBinding, executionResult, verifyConversion, processResult, stepConverted, conversionSymbols, conversionTraceFrame, hasProcessMapping } from './machine.js?v=20261206-symbol-process';
+import { EXAMPLES } from './examples.js?v=20261206-symbol-process';
 
 const $ = id => document.getElementById(id);
 const STORAGE = 'tape-language-lab.projects.v1';
@@ -20,6 +20,8 @@ let askInputMode = 'decimal';
 let convertedCode = null;
 let crossConversion = null;
 let activeConversion = null, conversionController = null, resultViewMachine = null;
+let processReport = null, logicalStepController = null;
+let logicalStepBusy = false;
 let viewCenter = 0, tapeFrame = 0, tapeTime = 0, drag = null;
 let tapeCells = new Map();
 let instructionProgram = null, instructionPc = -1;
@@ -78,6 +80,7 @@ async function copyField(field) {
 function pause() { running = false; cancelAnimationFrame(frame); if (state === 'running') state = 'paused'; }
 function createMachine(report = false) {
   conversionController?.abort();
+  logicalStepController?.abort(); logicalStepBusy = false; processReport = null;
   resultViewMachine = null;
   crossConversion = null;
   $('conversion-result').hidden = true;
@@ -98,6 +101,8 @@ function createMachine(report = false) {
     $('tm-alphabet-symbols').textContent = alphabet ? [...alphabet].join('  ') : '检查规则、初始纸带和空白符号后可查看字母表。';
   }
   if (follow) center = 0;
+  $('step-converted').hidden = !(machine?.conversion && hasProcessMapping(machine));
+  $('step').textContent = machine?.conversion ? '底层单步' : '单步';
   render();
   return !!machine;
 }
@@ -117,6 +122,8 @@ function applyProject(value) {
   language = value.language;
   askInputMode = language === 'pdouble' ? value.askInputMode ?? 'decimal' : 'decimal';
   activeConversion = value.conversion ?? null;
+  $('step-converted').hidden = !(activeConversion && hasProcessMapping({conversion:activeConversion}));
+  $('step').textContent = activeConversion ? '底层单步' : '单步';
   const target = $('conversion-target'), previousTarget = target.value;
   target.replaceChildren(...Object.entries(conversionLanguages)
     .filter(([name]) => name !== language).map(([name, label]) => new Option(label, name)));
@@ -314,12 +321,16 @@ function renderInstruction() {
 }
 function renderOutput() {
   $('converted-result').hidden = !machine?.conversion;
-  if (machine?.conversion && resultViewMachine !== machine) {
+  if (machine?.conversion && (resultViewMachine !== machine || !machine.done)) {
     if (machine.done || machine.error) {
-      try { $('converted-result-value').textContent = formatExecution(executionResult(machine)); }
+      try { $('converted-result-value').textContent = formatExecution(executionResult(machine, {process:hasProcessMapping(machine)})); }
       catch (error) { $('converted-result-value').textContent = `无法读取结果：${error.message}`; }
       resultViewMachine = machine;
-    } else $('converted-result-value').textContent = '运行尚未结束，暂不把中间纸带当作最终结果。';
+    } else {
+      const supported = hasProcessMapping(machine);
+      const snapshot = !running && supported ? processResult(machine) : null;
+      $('converted-result-value').textContent = snapshot ? formatExecution(snapshot) : supported ? '目标程序正在执行内部指令，尚未到达源步骤检查点。可使用“按源步骤单步”查看对应状态。' : '此旧转换文件没有过程检查点，仍可按底层单步运行；从原始程序重新转换后即可启用逐步过程对照。';
+    }
   }
   const remaining = Math.max(0, (machine?.input.length ?? 0) - (machine?.inputAt ?? 0));
   $('io-progress').textContent = `已读取 ${machine?.inputAt ?? 0} 个数值，队列剩余 ${remaining} 个。${$('input-policy').value === 'ask' ? (machine?.inputEnded ? '已结束输入，之后读入 0。' : '队列用完时暂停询问。') : '预先输入耗尽后读入 0。'}`;
@@ -390,9 +401,10 @@ function render() {
   $('steps').replaceChildren(document.createTextNode(displayedSteps), Object.assign(document.createElement('small'), { textContent: ' 步' }));
   $('steps').classList.toggle('large-number', displayedSteps.length > 8);
   $('steps').classList.toggle('very-large-number', displayedSteps.length > 10);
-  $('run').disabled = running || !!machine?.done || !!machine?.error;
-  $('step').disabled = running || !!machine?.done || !!machine?.error;
-  $('pause').disabled = !running;
+  $('run').disabled = running || logicalStepBusy || !!machine?.done || !!machine?.error;
+  $('step').disabled = running || logicalStepBusy || !!machine?.done || !!machine?.error;
+  $('step-converted').disabled = running || logicalStepBusy || !!machine?.done || !!machine?.error;
+  $('pause').disabled = !running && !logicalStepBusy;
   renderTape(); renderInstruction(); renderOutput();
 }
 function ensureMachine() {
@@ -495,13 +507,28 @@ $('input-end').addEventListener('click', () => { if (machine?.waitingForInput) {
 $('input-cancel').addEventListener('click', () => { $('input-dialog').close(); render(); });
 $('input-dialog').addEventListener('cancel', () => { pause(); render(); });
 $('run').addEventListener('click', startRunning);
-$('pause').addEventListener('click', () => { pause(); render(); });
+$('pause').addEventListener('click', () => { logicalStepController?.abort(); logicalStepBusy = false; pause(); render(); });
 $('step').addEventListener('click', () => {
   message(); if (!ensureMachine()) return;
   machine.step(); state = machine.done ? 'done' : 'paused';
   if (machine.waitingForInput) { requestInput('step'); return; }
   if (machine.error) message(machine.error, true);
   render();
+});
+$('step-converted').addEventListener('click', async () => {
+  if (!machine?.conversion || machine.done) return;
+  pause();
+  const current = machine, controller = new AbortController(); logicalStepController = controller;
+  logicalStepBusy = true; render();
+  try {
+    const result = await stepConverted(current, {signal:controller.signal});
+    if (controller.signal.aborted || machine !== current) return;
+    state = current.error ? 'error' : current.done ? 'done' : 'paused';
+    if (result.status === 'checkpoint') message(`已到达源步骤检查点，本次实际执行 ${result.nativeSteps.toLocaleString()} 条目标指令。`);
+    else message('尚未到达有效的源步骤检查点，没有判定这一步一致。', true);
+    render();
+  } catch (error) { message(error.message, true); }
+  finally { if (logicalStepController === controller) { logicalStepBusy = false; render(); } }
 });
 $('reset').addEventListener('click', () => { message(); createMachine(true); });
 for (const id of ['source', 'input', 'initial-tape', 'initial-tape-start', 'symbols', 'tm-blank', 'cell-bits', 'signed-cells', 'functions-enabled', 'input-mode', 'input-policy']) $(id).addEventListener(['input-mode', 'input-policy', 'cell-bits', 'signed-cells', 'functions-enabled'].includes(id) ? 'change' : 'input', () => { message(); createMachine(); persist(); });
@@ -572,14 +599,43 @@ $('use-native').addEventListener('click', () => {
   createMachine(); persist(); message('已将编辑器替换为原始代码，函数扩展已关闭。');
 });
 function formatExecution(result) {
-  const outcomes = { halt: '正常结束', accept: '接受', reject: '拒绝', 'no-rule': '没有匹配规则', error: '执行错误' };
+  const outcomes = { running: '运行中', halt: '正常结束', accept: '接受', reject: '拒绝', 'no-rule': '没有匹配规则', error: '执行错误' };
   const text = new TextDecoder().decode(Uint8Array.from(result.output));
   const tape = result.tape.slice(0, 200).map(([position, value]) => `[${position}] = ${typeof value === 'string' ? JSON.stringify(value) : value}`).join('    ');
   return [`结束状态：${outcomes[result.outcome] ?? result.outcome}`, `指针位置：${result.pointer}`,
+    result.control?.state !== null && result.control?.state !== undefined ? `源状态：${result.control.state}` : result.control ? `源指令位置：${result.outcome === 'running' ? result.control.pc + 1 : '已结束'}` : '',
     `文字输出：${JSON.stringify(text)}`, `数值输出：${result.numericOutput.join(' ') || '（无）'}`,
     `已读取输入：${result.inputAt} 项`, `纸带：${tape || `全部为空白 ${JSON.stringify(result.blank)}`}${result.tape.length > 200 ? '\n…显示前 200 格，对照时比较了全部格子。' : ''}`,
     result.error ? `错误：${result.error}` : ''].filter(Boolean).join('\n');
 }
+function renderSymbolMapping(original, observed = []) {
+  const mapping = conversionSymbols(original, {observed});
+  $('conversion-symbols-note').textContent = mapping.capacity > 256
+    ? `字母表容量 ${mapping.capacity.toLocaleString()}，每个编号使用 ${mapping.width} 位。按实际出现的数值预览；其余数值也按同一规则自动转换。`
+    : `自动识别 ${mapping.total} 种符号或数值，每个编号使用 ${mapping.width} 位。中文、emoji 和多字符符号保持完整，不限于 0、1、2。`;
+  if (mapping.total > mapping.entries.length) $('conversion-symbols-note').textContent += ` 此处显示前 ${mapping.entries.length} 项，全部符号均参与转换。`;
+  $('conversion-symbols-note').textContent += ' 编号只用于编码，原符号会完整还原；空白与字符“0”不会混为一谈。';
+  $('conversion-symbols').replaceChildren(...mapping.entries.map(entry => {
+    const row = document.createElement('tr');
+    for (const text of [typeof entry.symbol === 'string' ? JSON.stringify(entry.symbol) : String(entry.symbol), String(entry.id), entry.bits.join(' ')]) {
+      const cell = document.createElement('td'); cell.textContent = text; row.append(cell);
+    }
+    return row;
+  }));
+}
+function renderProcessFrame(value) {
+  if (!processReport?.initial) return;
+  const index = Math.max(0, Math.min(processReport.trace.length, Number(value) || 0));
+  $('process-index').value = index; $('process-slider').value = index;
+  const frame = conversionTraceFrame(processReport, index), event = processReport.trace[index - 1];
+  $('process-source').textContent = formatExecution(frame.source); $('process-target').textContent = formatExecution(frame.target);
+  const writes = values => values.length ? values.map(([position, value]) => `[${position}]=${JSON.stringify(value)}`).join('，') : '无';
+  $('process-action').textContent = event ? `源第 ${event.step} 步：${event.action}。源指针 ${event.sourceBefore.pointer}→${event.source.pointer}，目标指针 ${event.targetBefore.pointer}→${event.target.pointer}；源写入 ${writes(event.sourceChanges)}，目标写入 ${writes(event.targetChanges)}。目标实际执行 ${event.nativeSteps.toLocaleString()} 条底层指令；${event.equal ? '此步一致' : '此步不同'}。` : '初始状态：目标程序完成数据准备后，再与源程序比较。';
+  $('process-previous').disabled = index === 0; $('process-next').disabled = index === processReport.trace.length;
+}
+for (const id of ['process-index','process-slider']) $(id).addEventListener('input', () => renderProcessFrame($(id).value));
+$('process-previous').addEventListener('click', () => renderProcessFrame(Number($('process-index').value)-1));
+$('process-next').addEventListener('click', () => renderProcessFrame(Number($('process-index').value)+1));
 $('project-encoding').addEventListener('input', () => encodingStatus());
 $('conversion-target').addEventListener('change', () => {
   conversionController?.abort(); crossConversion = null; $('conversion-result').hidden = true;
@@ -598,6 +654,8 @@ $('convert-program').addEventListener('click', async () => {
     const target = $('conversion-target').value;
     const result = convertProgram(original, target);
     const converted = result.project, targetLabel = conversionLanguages[target];
+    renderSymbolMapping(original);
+    $('conversion-process').hidden = true;
     $('converted-program').value = converted.source;
     $('conversion-initial').value = converted.initialTape;
     $('conversion-initial-placement').textContent = `从 ${converted.initialTapeStart ?? 0} 号格开始填入，读写头从 0 号格出发。`;
@@ -609,21 +667,30 @@ $('convert-program').addEventListener('click', async () => {
     $('conversion-result').hidden = false;
     $('conversion-before').textContent = '正在实际执行源程序…';
     $('conversion-after').textContent = '正在实际执行目标程序…';
-    $('conversion-verdict').textContent = '尚未验证，等待两边执行结束。';
+    $('conversion-verdict').textContent = '正在逐步核对过程，尚未判定通过。';
     const checked = await verifyConversion(original, converted, {
       signal: controller.signal,
-      onProgress: ({sourceSteps, targetSteps}) => encodingStatus(`正在对照：源程序 ${sourceSteps.toLocaleString()} 步，目标 ${targetSteps.toLocaleString()} 步。`)
+      onProgress: ({sourceSteps, targetSteps, comparedSteps}) => encodingStatus(`已核对 ${comparedSteps.toLocaleString()} 个源步骤；源实际执行 ${sourceSteps.toLocaleString()} 条指令，目标 ${targetSteps.toLocaleString()} 条。`)
     });
     if (controller.signal.aborted) { encodingStatus('对照已取消，没有判定结果相同。'); return; }
     if (checked.before) $('conversion-before').textContent = formatExecution(checked.before);
     if (checked.after) $('conversion-after').textContent = formatExecution(checked.after);
+    renderSymbolMapping(original, checked.observed ?? []);
+    processReport = checked;
+    if (checked.initial) {
+      $('conversion-process').hidden = false;
+      $('process-index').max = checked.trace.length; $('process-slider').max = checked.trace.length;
+      $('conversion-process-note').textContent = `已逐步核对 ${checked.comparedSteps.toLocaleString()} 个源步骤。底层指令数可以不同，但每个对应检查点的过程和输出必须一致。${checked.traceTruncated ? `这里只回放前 ${checked.trace.length} 步，后续步骤同样参与了核对。` : '可回放每一步的实际状态。'}`;
+      renderProcessFrame(checked.trace.length);
+    }
     if (checked.status === 'equal' && !checked.before.error) {
       crossConversion = converted;
       $('load-converted-program').disabled = false; $('download-converted-program').disabled = false;
-      $('conversion-verdict').textContent = '本次实际运行结果一致：输出、全部纸带、指针、输入读取数量和结束状态均相同。';
-      encodingStatus(`已实际运行并核对 ${targetLabel} 的结果。源程序 ${checked.sourceSteps.toLocaleString()} 步，目标程序 ${checked.targetSteps.toLocaleString()} 步。`);
+      $('conversion-verdict').textContent = `本次逐步过程与最终结果均一致：已核对 ${checked.comparedSteps} 个源步骤的符号、全部纸带、指针、程序位置或状态、输出及输入读取数量。`;
+      encodingStatus(`已通过过程和输出核对。源实际执行 ${checked.sourceSteps.toLocaleString()} 条指令，目标执行 ${checked.targetSteps.toLocaleString()} 条。`);
     } else {
-      const problem = checked.status === 'different' ? `实际结果不同：${checked.differences.join('、')}。不能作为成功转换使用。`
+      const problem = checked.status === 'different' ? `源第 ${checked.mismatchStep ?? checked.comparedSteps} 步出现不同：${checked.differences.join('、')}。即使最后答案相同也不能作为成功转换使用。`
+        : checked.status === 'unsupported' ? '旧转换文件没有过程检查点，不能判定过程一致。请从原始程序重新转换。'
         : checked.status === 'needs-input' ? '缺少实际输入，未完成对照。'
         : checked.before?.error ? '源程序执行出错，不能作为成功转换使用。'
         : '对照尚未跑完，不能判定结果相同。可缩小程序或数据后重试。';
