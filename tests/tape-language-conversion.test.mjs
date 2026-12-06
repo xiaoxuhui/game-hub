@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TapeMachine, encodeText, convertProgram, executionResult, verifyConversion, validateProject, conversionBinding, compile } from '../examples/tape-language-release/src/machine.js';
+import { TapeMachine, encodeText, convertProgram, executionResult, verifyConversion, validateProject, conversionBinding, compile, conversionSymbols, conversionTraceFrame, processResult, stepConverted } from '../examples/tape-language-release/src/machine.js';
 import { EXAMPLES } from '../examples/tape-language-release/src/examples.js';
 
 const project = settings => ({
@@ -257,8 +257,108 @@ test('input changes are caught by actual output comparison', async () => {
   const converted = convertProgram(original, 'pdouble').project;
   const checked = await verifyConversion({ ...original, input: 'B' }, converted);
   assert.equal(checked.status, 'different');
-  assert.deepEqual(checked.before.output, [66]);
-  assert.deepEqual(checked.after.output, [65]);
+  assert.equal(checked.mismatchStep, 1);
+  assert.deepEqual(checked.before.tape, [[0, 66]]);
+  assert.deepEqual(checked.after.tape, [[0, 65]]);
+});
+
+test('symbol mappings automatically include every TM symbol, including symbols beyond 0, 1, 2 and whole Unicode tokens', async () => {
+  const original = project({ language: 'tm', blankSymbol: '空', initialTape: '0 1 2 3 绿 🔴🔵', source: 'q0 0 -> step1 红蓝 R\nstep1 1 -> halt 完成 N' });
+  const mapping = conversionSymbols(original);
+  assert.equal(mapping.total, 9);
+  assert.deepEqual(mapping.entries.map(row => row.symbol), ['空', '0', '1', '2', '3', '绿', '🔴🔵', '红蓝', '完成']);
+  assert.deepEqual(mapping.entries.map(row => row.id), [0,1,2,3,4,5,6,7,8]);
+  for (const target of ['bf','pdouble']) {
+    const converted = convertProgram(original, target).project;
+    assert.deepEqual(converted.conversion.layout.symbols, mapping.entries.map(row => row.symbol));
+    const checked = await verifyConversion(original, validateProject(JSON.parse(JSON.stringify(converted))));
+    assert.equal(checked.status, 'equal'); assert.equal(checked.comparedSteps, 2);
+    assert.equal(checked.trace[0].target.control.state, 'step1');
+    assert.deepEqual(conversionTraceFrame(checked, 1).target.tape, [[0,'红蓝'],[1,'1'],[2,'2'],[3,'3'],[4,'绿'],[5,'🔴🔵']]);
+    assert.deepEqual(checked.before, checked.after);
+  }
+});
+
+test('large numeric alphabets generate exact codes for observed values without enumerating billions of symbols', () => {
+  const mapping = conversionSymbols(project({language:'bf',cellBits:32,source:'+',initialTape:'1024'}), {observed:[4294967295]});
+  assert.equal(mapping.capacity, 4294967296); assert.equal(mapping.width,32);
+  assert.deepEqual(mapping.entries.map(row=>row.id),[0,1024,4294967295]);
+  assert.equal(mapping.entries.find(row=>row.id===1024).bits[10],1);
+  assert.ok(mapping.entries.find(row=>row.id===4294967295).bits.every(bit=>bit===1));
+});
+
+test('every source step, including Unicode output prefixes, is compared and can be replayed', async () => {
+  const original=project({language:'bf',source:',[.,]',input:'你',inputPolicy:'preset'});
+  for(const target of ['tm','pdouble']){
+    const checked=await verifyConversion(original,convertProgram(original,target).project);
+    assert.equal(checked.status,'equal');assert.equal(checked.comparedSteps,checked.sourceSteps);
+    for(let i=0;i<=checked.trace.length;i++){
+      const frame=conversionTraceFrame(checked,i);
+      assert.deepEqual(frame.source,frame.target);
+    }
+    assert.deepEqual(checked.after.output,[228,189,160]);
+  }
+});
+
+test('a wrong intermediate write is rejected even when both programs would finish with identical output and tape', async () => {
+  const original=project({language:'bf',source:'+[-]'});
+  const corrupted=structuredClone(convertProgram(original,'tm').project);
+  corrupted.source=corrupted.source.replace('pc.0,0->pc.1,1,N','pc.0,0->pc.1,0,N');
+  corrupted.conversion.binding=conversionBinding(corrupted);
+  assert.deepEqual(executionResult(run(original)),executionResult(run(corrupted)));
+  const checked=await verifyConversion(original,corrupted);
+  assert.equal(checked.status,'different');assert.equal(checked.mismatchStep,1);assert.ok(checked.differences.includes('tape'));
+});
+
+test('semantic stepping advances real target instructions and preserves state at a no-rule stop', async () => {
+  const original=project({language:'tm',blankSymbol:'_',initialTape:'A',source:'q0 A -> missing B R'});
+  for(const language of ['bf','pdouble']){
+    const machine=new TapeMachine(convertProgram(original,language).project);
+    const step=await stepConverted(machine);
+    assert.equal(step.status,'checkpoint');assert.equal(machine.done,true);assert.ok(step.nativeSteps>1);
+    assert.equal(step.snapshot.outcome,'no-rule');assert.equal(step.snapshot.control.state,'missing');
+    assert.deepEqual(step.snapshot.tape,[[0,'B']]);
+  }
+});
+
+test('no-rule cleanup cannot hide a state change, and initial terminal states need no logical steps', async () => {
+  const noRule=project({language:'tm',blankSymbol:'_',initialTape:'A',source:'q0 A -> next B R\nnext A -> halt A N'});
+  const halted=project({language:'tm',source:'other 0 -> end 0 N',tmStates:{start:'end',halt:'end',accept:'',reject:''}});
+  for(const original of [noRule,halted])for(const target of ['bf','pdouble']){
+    const checked=await verifyConversion(original,convertProgram(original,target).project);
+    assert.equal(checked.status,'equal');assert.equal(checked.comparedSteps,original===noRule?1:0);
+    assert.equal(checked.after.control.state,original===noRule?'next':'end');
+  }
+});
+
+test('wrong control flow is caught even if final tape and output agree', async () => {
+  const original=project({language:'bf',source:'++[-]'});
+  const corrupted=structuredClone(convertProgram(original,'tm').project);
+  corrupted.source=corrupted.source.replace('pc.0,0->pc.1,1,N','pc.0,0->pc.2,1,N');
+  corrupted.conversion.binding=conversionBinding(corrupted);
+  assert.deepEqual(executionResult(run(original)),executionResult(run(corrupted)));
+  const checked=await verifyConversion(original,corrupted);
+  assert.equal(checked.status,'different');assert.equal(checked.mismatchStep,1);assert.ok(checked.differences.includes('control'));
+});
+
+test('process mapping composes across a new TM conversion and its original numeric checkpoints', async () => {
+  const original=project({language:'bf',source:'+>+'});
+  const tm=convertProgram(original,'tm').project;
+  const bf=convertProgram(tm,'bf').project;
+  const checked=await verifyConversion(tm,bf);
+  assert.equal(checked.status,'equal');assert.equal(checked.comparedSteps,3);
+});
+
+test('semantic stepping from the middle of a native instruction finishes that source step without skipping another', async () => {
+  const original=project({language:'bf',source:'>+'});
+  for(const language of ['tm','pdouble']){
+    const machine=new TapeMachine(convertProgram(original,language).project);
+    while(!processResult(machine))machine.step();
+    machine.step(); assert.equal(processResult(machine),null);
+    const result=await stepConverted(machine);
+    assert.equal(result.snapshot.pointer,1); assert.equal(result.snapshot.control.pc,1);
+    assert.deepEqual(result.snapshot.tape,[]); assert.equal(result.snapshot.outcome,'running');
+  }
 });
 
 test('editing executable code invalidates its imported result decoder', () => {

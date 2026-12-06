@@ -729,7 +729,8 @@ function numericIoToTm(machine) {
     blankSymbol: '0', initialTape: Array.from({ length: last + 1 }, (_, i) => initial.get(i) ?? 0).join(' '),
     tmStates: { start: short(stateOf(0, 'p')), halt: 'halt', accept: '', reject: 'reject' }
   });
-  return { project, ioLayout: { width, stride, returnWidth, inputCursor, outputCursor, inputData, outputData, inputLength: machine.input.length } };
+  const checkpoints = { kind: 'tm-pc', length: program.ops.length, states: program.ops.flatMap((_, pc) => ['p', 'n'].map(side => [short(stateOf(pc, side)), pc])) };
+  return { project, ioLayout: { width, stride, returnWidth, inputCursor, outputCursor, inputData, outputData, inputLength: machine.input.length, checkpoints } };
 }
 
 class BinaryCode {
@@ -789,7 +790,7 @@ function tmToBinary(machine, target) {
   const symbols = [...machine.alphabet];
   const symbolIds = new Map(symbols.map((symbol, id) => [symbol, id]));
   const { program } = machine;
-  const states = [...program.transitions.keys()];
+  const states = [...new Set([program.start, ...program.transitions.keys(), ...program.rules.map(rule => rule.nextState), ...program.terminalStates.keys()])];
   const stateIds = new Map(states.map((state, id) => [state, id]));
   const stateWidth = widthOf(states.length), dataWidth = widthOf(symbols.length);
   let allocated = 0;
@@ -806,6 +807,7 @@ function tmToBinary(machine, target) {
   const positive = indices(dataWidth).map(allocate), negative = indices(dataWidth).map(allocate);
   const block = allocated;
   const code = new BinaryCode(target);
+  let initialCheckpoint = null, stepCheckpoint = null;
 
   function branch(flag, depth, yes, no) {
     const [one, zero] = flagSlots[depth];
@@ -848,18 +850,21 @@ function tmToBinary(machine, target) {
     const id = symbolIds.get(symbol), base = -(index < 0 ? -index - 1 : index) * block;
     (index < 0 ? negative : positive).forEach((position, digit) => { if (bit(id, digit)) code.write(base + position, 1); });
   }
+  update(stateBits, 0, stateIds.get(program.start));
   if (machine.done) {
     update(outcome, 0, outcomeCodes[machine.tmStop] ?? 0);
   } else {
-    update(stateBits, 0, stateIds.get(program.start));
     code.write(run, 1);
+    initialCheckpoint = code.length;
     code.emit(code.instructions.open + code.instructions.off);
     branch(side, 0, () => prepareSymbol(negative), () => prepareSymbol(positive));
-    dispatch(states.map((state, id) => [id, program.transitions.get(state)]), stateTests, (_, transitions) => {
+    dispatch([...program.transitions].map(([state, transitions]) => [stateIds.get(state), transitions]), stateTests, (stateId, transitions) => {
+      update(nextBits, 0, stateId);
       dispatch([...transitions].map(([read, index]) => [symbolIds.get(read), program.rules[index]]), dataTests, (read, rule) => {
         update(dataBits, read, symbolIds.get(rule.write));
         const next = stateIds.get(rule.nextState);
-        if (next !== undefined) { update(nextBits, 0, next); code.write(run, 1); }
+        update(nextBits, stateId, next);
+        if (program.transitions.has(rule.nextState) && !program.terminalStates.has(rule.nextState)) code.write(run, 1);
         else update(outcome, 0, outcomeCodes[program.terminalStates.get(rule.nextState)] ?? 0);
         if (rule.direction === 'L') code.write(goLeft, 1);
         if (rule.direction === 'R') code.write(goRight, 1);
@@ -877,16 +882,21 @@ function tmToBinary(machine, target) {
       code.shift(flag, distance);
     }
     code.at(run);
+    stepCheckpoint = code.length;
     code.emit(code.instructions.close);
   }
   code.at(run);
-  return { project: generatedProject(target, code.source(), { cellBits: 8 }), layout: { symbols, block, positive, negative, side, outcome } };
+  const checkpoints = { kind: 'binary-loop', initial: initialCheckpoint, step: stepCheckpoint, run, pcBits: stateBits, length: program.ops.length,
+    stateNames: states, rules: [...program.transitions].flatMap(([state, transitions]) => [...transitions].map(([symbol, index]) => [stateIds.get(state), symbolIds.get(symbol), index])),
+    terminals: [...program.terminalStates].map(([state, outcome]) => [stateIds.get(state), outcome]) };
+  return { project: generatedProject(target, code.source(), { cellBits: 8 }), layout: { symbols, block, positive, negative, side, outcome }, checkpoints };
 }
 
 function numericToBinary(machine, target) {
   const { program, modulus, language } = machine, width = widthOf(modulus);
   if (program.ops.includes(',') && machine.inputPolicy === 'ask') throw new Error('此程序需要输入。请先选择“使用预先输入”并填写同一份输入，再转换和对照运行。');
   const code = new BinaryCode(target);
+  let initialCheckpoint = null, stepCheckpoint = null;
   let allocated = 0;
   const allocate = () => -allocated++;
   const run = allocate(), origin = allocate(), side = allocate(), left = allocate(), right = allocate(), goLeft = allocate(), goRight = allocate();
@@ -990,7 +1000,7 @@ function numericToBinary(machine, target) {
   }
   machine.input.forEach((value, j) => inputData.forEach((p, i) => { if (bit(value, i)) code.write(-j * block + p, 1); }));
   if (program.ops.length) {
-    code.write(run, 1); code.at(run); code.emit(code.instructions.open + code.instructions.off);
+    code.write(run, 1); code.at(run); initialCheckpoint = code.length; code.emit(code.instructions.open + code.instructions.off);
     branch(side, 0, () => transfer(negative, data), () => transfer(positive, data));
     dispatch(indices(program.ops.length));
     transfer(nextBits, stateBits);
@@ -1005,12 +1015,13 @@ function numericToBinary(machine, target) {
       branch(flag, 0, () => transfer(controls, controls.map(p => p + distance)));
       code.shift(flag, distance);
     }
-    code.at(run); code.emit(code.instructions.close);
+    code.at(run); stepCheckpoint = code.length; code.emit(code.instructions.close);
   } else code.write(outcome[0], 1);
   code.at(run);
   return {
     project: generatedProject(target, code.source(), { cellBits: 8 }),
-    numericLayout: { block, positive, negative, side, outcome, inputCursor, outputCursor, inputData, outputData, inputLength: machine.input.length }
+    numericLayout: { block, positive, negative, side, outcome, inputCursor, outputCursor, inputData, outputData, inputLength: machine.input.length },
+    checkpoints: { kind: 'binary-loop', initial: initialCheckpoint, step: stepCheckpoint, run, pcBits: stateBits, length: program.ops.length }
   };
 }
 
@@ -1022,7 +1033,7 @@ export function convertProgram(project, target) {
     const result = numericToBinary(source, target);
     result.project.conversion = {
       kind: 'numeric-binary', layout: result.numericLayout, language: original.language,
-      modulus: source.modulus, signedCells: source.signedCells,
+      modulus: source.modulus, signedCells: source.signedCells, checkpoints: result.checkpoints,
       ...(original.conversion ? { inner: original.conversion } : {}), binding: conversionBinding(result.project)
     };
     return result;
@@ -1033,6 +1044,7 @@ export function convertProgram(project, target) {
   if (original.language !== 'tm') meaning = {
     kind: compiled.ioLayout ? 'io' : 'numeric', width: widthOf(source.modulus),
     language: original.language, modulus: source.modulus, signedCells: source.signedCells,
+    checkpoints: compiled.ioLayout?.checkpoints ?? { kind: 'tm-pc', length: source.program.ops.length, prefix: 'pc.' },
     ...(compiled.ioLayout ?? {}), ...(meaning ? { inner: meaning } : {})
   };
   if (target === 'tm') {
@@ -1041,7 +1053,7 @@ export function convertProgram(project, target) {
   }
   const result = tmToBinary(original.language === 'tm' ? source : new TapeMachine(tm), target);
   result.project.conversion = {
-    kind: 'binary', layout: result.layout, ...(meaning ? { inner: meaning } : {}),
+    kind: 'binary', layout: result.layout, checkpoints: result.checkpoints, ...(meaning ? { inner: meaning } : {}),
     binding: conversionBinding(result.project)
   };
   if (original.language !== 'tm') result.wordWidth = widthOf(source.modulus);
@@ -1065,6 +1077,28 @@ export function conversionBinding(project) {
     b = Math.imul(b ^ text.charCodeAt(i), 3266489909);
   }
   return [a, b].map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+}
+
+function validateCheckpoints(value, descriptor) {
+  const integer = (x, min = 0, max = LIMITS.source) => Number.isSafeInteger(x) && x >= min && x <= max;
+  if (!value || !integer(value.length)) throw new Error('转换过程的检查点无效。');
+  if (value.kind === 'tm-pc') {
+    if (!['numeric', 'io'].includes(descriptor.kind)) throw new Error('检查点与纸带类型不一致。');
+    if (value.prefix === 'pc.') return { kind: value.kind, length: value.length, prefix: 'pc.' };
+    if (!Array.isArray(value.states) || value.states.length > LIMITS.cells || !value.states.every(pair => Array.isArray(pair) && pair.length === 2 && typeof pair[0] === 'string' && TM_STATE_PATTERN.test(pair[0]) && integer(pair[1], 0, value.length))) throw new Error('源指令与目标状态的对应表无效。');
+    return { kind: value.kind, length: value.length, states: value.states.map(pair => [...pair]) };
+  }
+  const l = descriptor.layout;
+  if (value.kind !== 'binary-loop' || !l || ![value.initial, value.step].every(x => x === null || integer(x)) || !integer(value.run, 1 - l.block, 0) ||
+      !Array.isArray(value.pcBits) || !value.pcBits.length || value.pcBits.length > 32 || !value.pcBits.every(x => integer(x, 1 - l.block, 0))) throw new Error('目标循环检查点无效。');
+  const result = { kind: value.kind, length: value.length, initial: value.initial, step: value.step, run: value.run, pcBits: [...value.pcBits] };
+  if (descriptor.kind === 'binary') {
+    if (!Array.isArray(value.stateNames) || !value.stateNames.length || value.stateNames.length > LIMITS.cells || !value.stateNames.every(x => typeof x === 'string' && TM_STATE_PATTERN.test(x)) ||
+        !Array.isArray(value.rules) || value.rules.length > LIMITS.cells || !value.rules.every(x => Array.isArray(x) && x.length === 3 && integer(x[0], 0, value.stateNames.length - 1) && integer(x[1], 0, l.symbols.length - 1) && integer(x[2], 0, value.length - 1)) ||
+        !Array.isArray(value.terminals) || !value.terminals.every(x => Array.isArray(x) && x.length === 2 && integer(x[0], 0, value.stateNames.length - 1) && ['halt','accept','reject'].includes(x[1]))) throw new Error('TM 状态过程对应表无效。');
+    Object.assign(result, { stateNames: [...value.stateNames], rules: value.rules.map(x => [...x]), terminals: value.terminals.map(x => [...x]) });
+  }
+  return result;
 }
 
 function validateConversion(value, depth = 0) {
@@ -1097,6 +1131,7 @@ function validateConversion(value, depth = 0) {
       Object.assign(result, fields, { inputLength: value.inputLength });
     }
   } else throw new Error('不支持的转换结果说明。');
+  if (value.checkpoints !== undefined) result.checkpoints = validateCheckpoints(value.checkpoints, result);
   if (value.inner !== undefined) result.inner = validateConversion(value.inner, depth + 1);
   if (value.binding !== undefined) {
     if (typeof value.binding !== 'string' || !/^[a-f0-9]{16}$/.test(value.binding)) throw new Error('转换代码校验无效。');
@@ -1105,14 +1140,34 @@ function validateConversion(value, depth = 0) {
   return result;
 }
 
-export function executionResult(machine) {
-  if (!machine.done && !machine.error) throw new Error('程序尚未结束，不能把中间编码当作最终结果。');
+const checkpointCaches = new WeakMap();
+function checkpointCache(checkpoints) {
+  if (!checkpointCaches.has(checkpoints)) checkpointCaches.set(checkpoints, {
+    states: new Map(checkpoints.states ?? []),
+    rules: new Map((checkpoints.rules ?? []).map(([state, symbol, pc]) => [`${state}:${symbol}`, pc])),
+    terminals: new Map(checkpoints.terminals ?? [])
+  });
+  return checkpointCaches.get(checkpoints);
+}
+function atCheckpoint(view, descriptor) {
+  if (view.done || view.error) return true;
+  const c = descriptor.checkpoints;
+  if (!c) return false;
+  if (c.kind === 'binary-loop') return view.pc === c.initial || view.pc === c.step;
+  if (c.prefix) return /^pc\.\d+$/.test(view.state);
+  return checkpointCache(c).states.has(view.state);
+}
+
+export function executionResult(machine, { process = false } = {}) {
+  if (!machine.done && !machine.error && !process) throw new Error('程序尚未结束，不能把中间编码当作最终结果。');
   let view = {
     cells: machine.cells, pointer: machine.pointer, blank: machine.blankSymbol, language: machine.language,
-    outcome: machine.error ? 'error' : machine.language === 'tm' ? machine.tmStop : 'halt',
+    outcome: machine.error ? 'error' : !machine.done ? 'running' : machine.language === 'tm' ? machine.tmStop : 'halt',
+    pc: machine.pc, state: machine.tmState ?? null, done: machine.done,
     error: machine.error, output: [...machine.output], numericOutput: [...machine.numericOutput], inputAt: machine.inputAt
   };
   for (let descriptor = machine.conversion; descriptor; descriptor = descriptor.inner) {
+    if (process && !atCheckpoint(view, descriptor)) return null;
     const read = position => view.cells.get(position) ?? view.blank;
     const bitAt = position => {
       const value = read(position);
@@ -1120,7 +1175,7 @@ export function executionResult(machine) {
       return Number(String(value).at(-1));
     };
     const cells = new Map();
-    let pointer, outcome = view.outcome, error = view.error, blank, language;
+    let pointer, outcome = view.outcome, error = view.error, blank, language, pc = view.pc, state = null;
     let output = [], numericOutput = [], inputAt = 0;
     if (descriptor.kind === 'binary' || descriptor.kind === 'numeric-binary') {
       const l = descriptor.layout, blocks = new Set([0]);
@@ -1139,6 +1194,22 @@ export function executionResult(machine) {
       if (!Number.isSafeInteger(j) || j < 0) throw new Error('目标程序没有停在有效的结果位置。');
       pointer = bitAt(view.pointer + l.side) ? -j - 1 : j;
       if (!error) outcome = ['no-rule', 'halt', 'accept', 'reject'][decode(view.pointer, l.outcome)];
+      const c = descriptor.checkpoints;
+      if (c && !error) {
+        const running = bitAt(view.pointer + c.run);
+        if (descriptor.kind === 'numeric-binary') {
+          if (running) outcome = 'running';
+          pc = running ? decode(view.pointer, c.pcBits) : c.length;
+        } else {
+          const stateId = decode(view.pointer, c.pcBits), symbol = cells.get(pointer) ?? l.symbols[0];
+          state = c.stateNames[stateId];
+          if (state === undefined) throw new Error('目标程序的状态编号无效。');
+          const cache = checkpointCache(c), rule = cache.rules.get(`${stateId}:${l.symbols.indexOf(symbol)}`);
+          const logicalOutcome = cache.terminals.get(stateId) ?? (rule === undefined ? 'no-rule' : 'running');
+          if (!running && logicalOutcome !== outcome || running && !['running', 'no-rule'].includes(logicalOutcome)) throw new Error('目标程序的结束标记与实际状态不一致。');
+          outcome = logicalOutcome; pc = rule ?? c.length;
+        }
+      }
       blank = descriptor.kind === 'binary' ? l.symbols[0] : 0;
       language = descriptor.kind === 'binary' ? 'tm' : descriptor.language;
       if (descriptor.kind === 'numeric-binary') {
@@ -1202,31 +1273,158 @@ export function executionResult(machine) {
         error = 'P′′ 的 0 号格是右边界，R 无法继续向右。'; outcome = 'error';
       }
       blank = 0; language = descriptor.language;
+      const c = descriptor.checkpoints;
+      if (c) {
+        if (outcome !== 'running') pc = c.length;
+        else if (c.prefix) pc = Number(view.state.slice(c.prefix.length));
+        else pc = checkpointCache(c).states.get(view.state);
+      }
     }
-    view = { cells, pointer, blank, language, outcome, error, output, numericOutput, inputAt };
+    view = { cells, pointer, blank, language, outcome, error, output, numericOutput, inputAt, pc, state, done: outcome !== 'running' };
   }
   return {
     language: view.language, blank: view.blank, tape: [...view.cells].sort((a, b) => a[0] - b[0]),
     pointer: view.pointer || 0, outcome: view.outcome, error: view.error,
-    output: view.output, numericOutput: view.numericOutput, inputAt: view.inputAt
+    output: view.output, numericOutput: view.numericOutput, inputAt: view.inputAt,
+    ...(process ? { control: { pc: view.pc, state: view.state } } : {})
   };
 }
 
-export async function verifyConversion(original, converted, { maxSteps = 20_000_000, signal, onProgress } = {}) {
-  const source = new TapeMachine(original), target = new TapeMachine(converted);
-  const finished = machine => machine.done || machine.error;
-  while (!finished(source) || !finished(target)) {
-    if (signal?.aborted) return { status: 'cancelled' };
-    for (const machine of [source, target]) {
-      for (let n = 0; n < 20000 && !finished(machine); n++) {
-        if (machine.steps >= maxSteps) return { status: 'incomplete', sourceSteps: source.steps, targetSteps: target.steps };
-        if (!machine.step() && machine.waitingForInput) return { status: 'needs-input' };
-      }
+export function hasProcessMapping(project) {
+  for (let d = project.conversion; d; d = d.inner) if (!d.checkpoints) return false;
+  return true;
+}
+
+export function processResult(machine) {
+  return executionResult(machine, { process: true });
+}
+
+async function reachCheckpoint(machine, options, advance = false) {
+  let work = 0;
+  for (;;) {
+    if (options.signal?.aborted) return { status: 'cancelled' };
+    if (!advance) {
+      const snapshot = processResult(machine);
+      if (snapshot) return { status: 'checkpoint', snapshot };
     }
-    onProgress?.({ sourceSteps: source.steps, targetSteps: target.steps });
-    if (!finished(source) || !finished(target)) await new Promise(resolve => setTimeout(resolve, 0));
+    if (machine.done || machine.error) return { status: 'different', error: machine.error ?? '目标程序在有效检查点之前结束。' };
+    if (machine.steps >= options.maxSteps) return { status: 'incomplete' };
+    if (!machine.step() && machine.waitingForInput) return { status: 'needs-input' };
+    advance = false;
+    if (++work % 20000 === 0) { options.onProgress?.(); await new Promise(resolve => setTimeout(resolve, 0)); }
   }
-  const before = executionResult(source), after = executionResult(target);
-  const differences = Object.keys(before).filter(key => JSON.stringify(before[key]) !== JSON.stringify(after[key]));
-  return { status: differences.length ? 'different' : 'equal', before, after, differences, sourceSteps: source.steps, targetSteps: target.steps };
+}
+
+async function finishNative(machine, options) {
+  let work = 0;
+  while (!machine.done && !machine.error) {
+    if (options.signal?.aborted) return { status: 'cancelled' };
+    if (machine.steps >= options.maxSteps) return { status: 'incomplete' };
+    if (!machine.step() && machine.waitingForInput) return { status: 'needs-input' };
+    if (++work % 20000 === 0) { options.onProgress?.(); await new Promise(resolve => setTimeout(resolve, 0)); }
+  }
+  return { status: 'checkpoint', snapshot: processResult(machine) };
+}
+
+export async function stepConverted(machine, { maxSteps = 20_000_000, signal } = {}) {
+  if (!machine.conversion || !hasProcessMapping(machine)) return { status: 'unsupported' };
+  const start = machine.steps, options = { maxSteps: start + maxSteps, signal };
+  const alreadyAtCheckpoint = Boolean(processResult(machine));
+  const c = machine.conversion.checkpoints;
+  const initializing = c.kind === 'binary-loop' && c.initial !== null && machine.pc <= c.initial;
+  let result = await reachCheckpoint(machine, options);
+  if (result.status === 'checkpoint' && result.snapshot.outcome === 'running' && (alreadyAtCheckpoint || initializing)) result = await reachCheckpoint(machine, options, true);
+  if (result.status === 'checkpoint' && result.snapshot.outcome !== 'running') result = await finishNative(machine, options);
+  return { ...result, nativeSteps: machine.steps - start };
+}
+
+function differencesBetween(before, after) {
+  if (!after) return ['checkpoint'];
+  return Object.keys(before).filter(key => JSON.stringify(before[key]) !== JSON.stringify(after[key]));
+}
+
+function changesBetween(before, after) {
+  const a = new Map(before.tape), b = new Map(after.tape), changes = [];
+  for (const position of new Set([...a.keys(), ...b.keys()])) {
+    const previous = a.get(position) ?? before.blank, next = b.get(position) ?? after.blank;
+    if (previous !== next) changes.push([position, next]);
+  }
+  return changes;
+}
+
+function compactFrame(frame) {
+  return { pointer: frame.pointer, control: frame.control, outcome: frame.outcome, inputAt: frame.inputAt, error: frame.error,
+    value: frame.tape.find(([position]) => position === frame.pointer)?.[1] ?? frame.blank };
+}
+
+export async function verifyConversion(original, converted, { maxSteps = 20_000_000, signal, onProgress, traceLimit = 5000 } = {}) {
+  if (!hasProcessMapping(original) || !converted.conversion || !hasProcessMapping(converted)) return { status: 'unsupported', comparedSteps: 0 };
+  const source = new TapeMachine(original), target = new TapeMachine(converted), trace = [];
+  let comparedSteps = 0;
+  const observed = new Set();
+  const progress = () => onProgress?.({ sourceSteps: source.steps, targetSteps: target.steps, comparedSteps });
+  const options = { maxSteps, signal, onProgress: progress };
+  let sourcePoint = await reachCheckpoint(source, options), targetPoint = await reachCheckpoint(target, options);
+  const report = (status, before, after, differences = [], extra = {}) => ({ status, before, after, differences, sourceSteps: source.steps, targetSteps: target.steps, comparedSteps, trace, observed: [...observed], traceTruncated: comparedSteps > trace.length, ...extra });
+  if (sourcePoint.status !== 'checkpoint' || targetPoint.status !== 'checkpoint') return report(sourcePoint.status !== 'checkpoint' ? sourcePoint.status : targetPoint.status);
+  let before = sourcePoint.snapshot, after = targetPoint.snapshot;
+  const initial = { source: before, target: after };
+  observed.add(before.blank); before.tape.forEach(([, value]) => observed.add(value));
+  let differences = differencesBetween(before, after);
+  if (differences.length) return report('different', before, after, differences, { initial, mismatchStep: 0 });
+  while (before.outcome === 'running') {
+    const previousSource = before, previousTarget = after, targetStart = target.steps;
+    const action = original.conversion ? `指令位置 ${before.control.pc + 1}` : source.program.ops[before.control.pc];
+    sourcePoint = await reachCheckpoint(source, options, true);
+    targetPoint = await reachCheckpoint(target, options, true);
+    if (sourcePoint.status !== 'checkpoint' || targetPoint.status !== 'checkpoint') return report(sourcePoint.status !== 'checkpoint' ? sourcePoint.status : targetPoint.status, previousSource, previousTarget, [], { initial });
+    before = sourcePoint.snapshot; after = targetPoint.snapshot;
+    differences = differencesBetween(before, after);
+    comparedSteps++;
+    const sourceChanges = changesBetween(previousSource, before), targetChanges = changesBetween(previousTarget, after);
+    sourceChanges.forEach(([, value]) => observed.add(value));
+    if (trace.length < traceLimit) trace.push({ step: comparedSteps, action, nativeSteps: target.steps - targetStart, sourceSteps: source.steps, targetSteps: target.steps,
+      sourceBefore: compactFrame(previousSource), targetBefore: compactFrame(previousTarget),
+      source: compactFrame(before), target: compactFrame(after),
+      sourceChanges, targetChanges,
+      sourceOutput: before.output.slice(previousSource.output.length), targetOutput: after.output.slice(previousTarget.output.length),
+      sourceNumbers: before.numericOutput.slice(previousSource.numericOutput.length), targetNumbers: after.numericOutput.slice(previousTarget.numericOutput.length), equal: !differences.length });
+    if (differences.length) return report('different', before, after, differences, { initial, mismatchStep: comparedSteps });
+    progress();
+    if (comparedSteps % 100 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+  }
+  const completed = await finishNative(target, options);
+  if (completed.status !== 'checkpoint') return report(completed.status, before, after, [], { initial });
+  after = completed.snapshot;
+  differences = differencesBetween(before, after);
+  return report(differences.length ? 'different' : 'equal', before, after, differences, { initial, mismatchStep: differences.length ? comparedSteps : null, traceTruncated: comparedSteps > trace.length });
+}
+
+export function conversionTraceFrame(report, index) {
+  if (!report.initial || !Number.isInteger(index) || index < 0 || index > report.trace.length) throw new Error('请选择已记录的源步骤。');
+  const result = {};
+  for (const side of ['source', 'target']) {
+    let frame = { ...report.initial[side], output: [...report.initial[side].output], numericOutput: [...report.initial[side].numericOutput] };
+    const cells = new Map(frame.tape);
+    for (let i = 0; i < index; i++) {
+      const event = report.trace[i];
+      for (const [position, value] of event[`${side}Changes`]) value === frame.blank ? cells.delete(position) : cells.set(position, value);
+      frame = { ...frame, ...event[side], output: frame.output.concat(event[`${side}Output`]), numericOutput: frame.numericOutput.concat(event[`${side}Numbers`]) };
+    }
+    result[side] = { ...frame, tape: [...cells].sort((a, b) => a[0] - b[0]) };
+  }
+  return result;
+}
+
+export function conversionSymbols(project, { observed = [], limit = 256 } = {}) {
+  const machine = new TapeMachine(project);
+  let basis = project.conversion;
+  while (basis?.inner) basis = basis.inner;
+  if (basis?.kind === 'binary' || !basis && machine.language === 'tm') {
+    const alphabet = basis ? basis.layout.symbols : [...machine.alphabet], width = widthOf(alphabet.length);
+    return { total: alphabet.length, capacity: alphabet.length, width, entries: alphabet.slice(0, limit).map((symbol, id) => ({ symbol, id, bits: indices(width).map(i => bit(id, i)) })) };
+  }
+  const modulus = basis?.modulus ?? machine.modulus, width = widthOf(modulus);
+  const values = modulus <= 256 ? indices(modulus) : [...new Set([0, ...observed, ...(basis ? [] : [...machine.cells.values(), ...machine.input])])].sort((a, b) => a - b);
+  return { total: values.length, capacity: modulus, width, entries: values.slice(0, limit).map(id => ({ symbol: id, id, bits: indices(width).map(i => bit(id, i)) })) };
 }

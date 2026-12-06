@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#f5f7fb">
   <title>编程语言实验 · 纸带上的小宇宙</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=20261204-tape-input">
-  <script type="module" src="src/app.js?v=20261204-tape-input"></script>
+  <link rel="stylesheet" href="style.css?v=20261206-symbol-process">
+  <script type="module" src="src/app.js?v=20261206-symbol-process"></script>
 </head>
 <body>
   <main class="shell">
@@ -41,7 +41,7 @@
         </fieldset>
         <label class="sr-only" for="source">程序代码</label>
         <div class="code-wrap"><div class="code-label"><span id="file-name">program.b</span><button id="insert-lambda" hidden title="在光标处插入 λ">插入 λ</button><span id="code-count">0 条指令</span></div><textarea id="source" wrap="off" maxlength="1000000" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-describedby="editor-hint"></textarea><div class="editor-footer"><span id="editor-hint">仅执行 &gt; &lt; + - . , [ ]，其余字符忽略。</span><span>UTF-8</span></div></div>
-        <div class="transport"><button id="run" class="primary"><span aria-hidden="true">▶</span> 运行</button><button id="pause" disabled><span aria-hidden="true">Ⅱ</span> 暂停</button><button id="step"><span aria-hidden="true">▷</span> 单步</button><button id="reset" class="reset"><span aria-hidden="true">↺</span> 重置</button><div class="speed-controls"><label class="speed-label" for="speed">速度<input id="speed" type="number" min="1" step="1" value="20000" inputmode="numeric" aria-describedby="speed-hint">步/秒</label><label class="speed-unlimited-label"><input id="speed-unlimited" type="checkbox" checked>不限速</label></div></div>
+        <div class="transport"><button id="run" class="primary"><span aria-hidden="true">▶</span> 运行</button><button id="pause" disabled><span aria-hidden="true">Ⅱ</span> 暂停</button><button id="step"><span aria-hidden="true">▷</span> 单步</button><button id="step-converted" type="button" hidden>按源步骤单步</button><button id="reset" class="reset"><span aria-hidden="true">↺</span> 重置</button><div class="speed-controls"><label class="speed-label" for="speed">速度<input id="speed" type="number" min="1" step="1" value="20000" inputmode="numeric" aria-describedby="speed-hint">步/秒</label><label class="speed-unlimited-label"><input id="speed-unlimited" type="checkbox" checked>不限速</label></div></div>
         <p id="speed-hint" class="speed-hint" role="status">填写每秒步数，按 Enter 或移开焦点生效。</p><section id="native-panel" class="native-panel" hidden aria-label="转换得到的原始代码"><p id="native-note"></p><label for="native-source">原始代码</label><textarea id="native-source" readonly spellcheck="false" rows="4"></textarea><div><button id="copy-native">复制代码</button><button id="use-native">替换当前代码</button></div></section>
         <details id="initial-settings" class="initial-settings">
           <summary>设置初始纸带<span>运行前准备数据</span></summary>
@@ -56,7 +56,7 @@
           <summary>BF / P′′ / TM 跨语言转换</summary>
           <div class="initial-fields">
             <label for="conversion-target">目标语言<select id="conversion-target"></select></label>
-            <small>转换当前程序、初始纸带和预置输入，然后分别实际运行，比较文字输出、数值、纸带、指针和结束状态。</small>
+            <small>自动识别全部纸带符号，转换程序、初始纸带和预置输入，再按源程序每一步核对过程和最终输出。</small>
             <small>BF 使用 &gt; &lt; + - . , [ ]；原始 P′′ 使用 λ R ( )，逗号是本实验的输入扩展。TM 按转移规则读写纸带符号。</small>
             <details id="conversion-principles" class="conversion-principles">
               <summary>跨语言转换的原理</summary>
@@ -65,7 +65,7 @@
                 <li><strong>读懂源程序。</strong>匹配循环、展开函数，记录单元大小、字母表、初始纸带和输入。BF 的加减按位宽回绕；P′′ 的 λ 是“加一后左移”，R 是右移；TM 则按“状态与读入符号”选择转移规则。</li>
                 <li><strong>生成可执行的目标程序。</strong>BF / P′′ 转成 TM 时，一个数值格会拆成若干二进制格，用状态和转移规则完成加减、移动、循环与输入输出。转成 BF / P′′ 时，用目标语言的循环、改写和移动指令实现控制流程；TM 的状态与符号也会编码成二进制。</li>
                 <li><strong>保留输入与坐标。</strong>预置输入写入独立的输入区域，输出指令实际把结果写到输出区域。BF / P′′ 的目标程序会用启动指令准备初始数据；TM 需要连同目标初始纸带及其起始格一起运行。区块分别保存原来的正、负编号格，避免左右坐标混淆。</li>
-                <li><strong>实际执行后对照。</strong>目标语言的物理纸带可能不同，页面按转换时的布局读回原坐标和数值，再逐项比较全部纸带、指针、文字和数值输出、输入读取数量及结束状态。没跑完或结果不同，就不会判定通过。</li>
+                <li><strong>逐步执行后对照。</strong>一个源步骤可能需要多条目标语言指令；页面在对应检查点读回原符号和坐标，逐步比较全部纸带、指针、程序位置或状态、输出前缀和输入读取数量。只要有一步不同，即使最后答案相同也判定失败。底层步数会分别显示，不会把不同的物理步骤说成一样。</li>
               </ol>
               <p><strong>例如：</strong>8 位数值 5 可以写成低位在前的 <code>1 0 1 0 0 0 0 0</code>。目标程序对这些位执行进位后，<code>0 1 1 0 0 0 0 0</code> 读回的是 6；这一步由目标程序运行得出。多字符 TM 符号则通过编号与符号表还原。</p>
               <p>对照只说明<strong>本次输入与初始纸带</strong>的实际结果一致，不把一次测试当作所有输入都已验证。需要输入的程序应先提供同一份预置输入；改变输入后需重新转换和对照。</p>
@@ -77,10 +77,23 @@
             <p id="encoding-status" role="status" hidden></p>
             <div id="conversion-result" class="conversion-result" hidden>
               <p id="conversion-settings"></p>
+              <details id="conversion-symbols-panel" open>
+                <summary>自动符号转换表</summary>
+                <p id="conversion-symbols-note"></p>
+                <div class="conversion-symbols-scroll"><table><thead><tr><th>原符号或数值</th><th>自动编号</th><th>二进制编码（低位在前）</th></tr></thead><tbody id="conversion-symbols"></tbody></table></div>
+              </details>
               <label>目标源码<textarea id="converted-program" rows="5" wrap="off" readonly spellcheck="false"></textarea></label>
               <label id="conversion-initial-label" hidden>目标初始纸带<textarea id="conversion-initial" rows="2" readonly spellcheck="false"></textarea><small id="conversion-initial-placement"></small></label>
               <div class="conversion-comparison"><div><h3>源程序实际结果</h3><pre id="conversion-before"></pre></div><div><h3>目标程序实际结果</h3><pre id="conversion-after"></pre></div></div>
               <p id="conversion-verdict" role="status"></p>
+              <section id="conversion-process" hidden aria-labelledby="conversion-process-title">
+                <h3 id="conversion-process-title">逐步过程对照</h3>
+                <p id="conversion-process-note"></p>
+                <div class="conversion-process-controls"><button id="process-previous" type="button">上一步</button><label>源步骤 <input id="process-index" type="number" min="0" step="1" value="0"></label><button id="process-next" type="button">下一步</button></div>
+                <input id="process-slider" type="range" min="0" max="0" value="0" step="1" aria-label="查看对应源步骤">
+                <p id="process-action"></p>
+                <div class="conversion-comparison"><div><h3>源程序在此步骤</h3><pre id="process-source"></pre></div><div><h3>目标程序对应检查点</h3><pre id="process-target"></pre></div></div>
+              </section>
               <div class="encoding-actions">
                 <button id="copy-converted-program">复制目标源码</button>
                 <button id="download-converted-program" disabled>下载目标实验</button>
