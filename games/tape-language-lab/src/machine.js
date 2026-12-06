@@ -461,8 +461,8 @@ function generatedProject(language, source, settings = {}) {
   });
 }
 
-// Lower one numeric tape cell to a little-endian word. TM position -x*width
-// represents numeric cell x, so the original initial tape fits to the right of 0.
+// Lower one numeric tape cell to a little-endian word at TM position x*width.
+// Preserve the source tape's left-to-right order and head movement direction.
 function numericToTm(machine) {
   const { language, modulus, program } = machine;
   const width = widthOf(modulus), positions = indices(width);
@@ -526,13 +526,13 @@ function numericToTm(machine) {
   program.ops.forEach((op, pc) => {
     const state = stateOf(pc), next = stateOf(pc + 1);
     if ('><R'.includes(op)) {
-      travel(state, 0, op === '<' ? width : -width, next);
+      travel(state, 0, op === '<' ? -width : width, next);
     } else if ('[]()'.includes(op)) {
       const jump = stateOf(program.jumps.get(pc) + 1);
       compare(state, 0, '[('.includes(op) ? jump : next, '[('.includes(op) ? next : jump);
     } else if (op === 'λ') {
       const move = `${state}.move`;
-      travel(move, 0, width, next);
+      travel(move, 0, -width, next);
       if (modulus === 2 ** width) {
         update(state, '+', move);
       } else {
@@ -546,7 +546,7 @@ function numericToTm(machine) {
   });
 
   const initial = [];
-  for (let index = machine.maxVisited; index >= machine.minVisited; index--) {
+  for (let index = machine.minVisited; index <= machine.maxVisited; index++) {
     const value = machine.read(index);
     for (const offset of positions) {
       initial.push(String(bit(value, offset)));
@@ -554,7 +554,7 @@ function numericToTm(machine) {
   }
   return generatedProject('tm', rules.join('\n'), {
     blankSymbol: '0', initialTape: initial.join(' '),
-    ...(machine.maxVisited ? { initialTapeStart: -machine.maxVisited * width } : {}),
+    ...(machine.minVisited ? { initialTapeStart: machine.minVisited * width } : {}),
     tmStates: { start: stateOf(0), halt: 'halt', accept: '', reject: '' }
   });
 }
@@ -1044,6 +1044,7 @@ export function convertProgram(project, target) {
   if (original.language !== 'tm') meaning = {
     kind: compiled.ioLayout ? 'io' : 'numeric', width: widthOf(source.modulus),
     language: original.language, modulus: source.modulus, signedCells: source.signedCells,
+    ...(!compiled.ioLayout ? { orientation: 1 } : {}),
     checkpoints: compiled.ioLayout?.checkpoints ?? { kind: 'tm-pc', length: source.program.ops.length, prefix: 'pc.' },
     ...(compiled.ioLayout ?? {}), ...(meaning ? { inner: meaning } : {})
   };
@@ -1123,6 +1124,10 @@ function validateConversion(value, depth = 0) {
   } else if (value.kind === 'numeric' || value.kind === 'io') {
     if (!['bf', 'pdouble'].includes(value.language) || !integer(value.width, 1, 32) || !integer(value.modulus, 2, MAX_SYMBOLS) || typeof value.signedCells !== 'boolean') throw new Error('转换数值范围无效。');
     Object.assign(result, { width: value.width, language: value.language, modulus: value.modulus, signedCells: value.signedCells });
+    if (value.kind === 'numeric' && value.orientation !== undefined) {
+      if (![1, -1].includes(value.orientation)) throw new Error('转换纸带的坐标方向无效。');
+      result.orientation = value.orientation;
+    }
     if (value.kind === 'io') {
       const w = value.width;
       if (!integer(value.returnWidth, 1, 32)) throw new Error('转换返回地址无效。');
@@ -1231,11 +1236,11 @@ export function executionResult(machine, { process = false } = {}) {
         }
       }
     } else {
-      const w = descriptor.width;
+      const w = descriptor.width, orientation = descriptor.orientation ?? -1;
       const word = start => Array.from({ length: w }, (_, b) => bitAt(start + b)).reduce((sum, bit, b) => sum + bit * 2 ** b, 0);
       const positions = new Set([0]);
       for (const position of view.cells.keys()) {
-        if (descriptor.kind === 'numeric') positions.add(-Math.floor(position / w));
+        if (descriptor.kind === 'numeric') positions.add(orientation * Math.floor(position / w));
         else {
           if (position < 0) throw new Error('输入输出纸带的位置无效。');
           const j = Math.floor(position / descriptor.stride);
@@ -1243,13 +1248,13 @@ export function executionResult(machine, { process = false } = {}) {
         }
       }
       for (const position of positions) {
-        const start = descriptor.kind === 'numeric' ? -position * w
+        const start = descriptor.kind === 'numeric' ? orientation * position * w
           : position >= 0 ? position * descriptor.stride : (-position - 1) * descriptor.stride + w;
         const value = word(start);
         if (value >= descriptor.modulus) throw new Error('目标程序产生了超出源语言范围的数值。');
         if (value) cells.set(position, value);
       }
-      if (descriptor.kind === 'numeric') pointer = -view.pointer / w || 0;
+      if (descriptor.kind === 'numeric') pointer = orientation * view.pointer / w || 0;
       else {
         const offset = view.pointer % descriptor.stride, j = Math.floor(view.pointer / descriptor.stride);
         if (offset !== 0 && offset !== w) throw new Error('目标程序尚未停在数据单元上。');

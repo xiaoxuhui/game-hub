@@ -1,5 +1,5 @@
-import { TapeMachine, LANGUAGES, DEFAULT_TM_STATES, LIMITS, compile, validateProject, cellModulus, valueRange, nativeCode, convertProgram, conversionBinding, executionResult, verifyConversion, processResult, stepConverted, conversionSymbols, conversionTraceFrame, hasProcessMapping } from './machine.js?v=20261206-symbol-process';
-import { EXAMPLES } from './examples.js?v=20261206-symbol-process';
+import { TapeMachine, LANGUAGES, DEFAULT_TM_STATES, LIMITS, compile, validateProject, cellModulus, valueRange, nativeCode, convertProgram, conversionBinding, executionResult, verifyConversion, processResult, stepConverted, conversionSymbols, conversionTraceFrame, hasProcessMapping } from './machine.js?v=20261206-tape-order';
+import { EXAMPLES } from './examples.js?v=20261206-tape-order';
 
 const $ = id => document.getElementById(id);
 const STORAGE = 'tape-language-lab.projects.v1';
