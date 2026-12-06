@@ -207,12 +207,66 @@ function assertNumericTape(original, target, expected) {
   for (let cell = -3; cell <= 2; cell++) {
     let value = 0;
     for (let index = 0; index < wordWidth; index++) {
-      value += Number(read(-cell * wordWidth + index).at(-1)) * 2 ** index;
+      value += Number(read(cell * wordWidth + index).at(-1)) * 2 ** index;
     }
     assert.equal(value, expected.read(cell), `cell ${cell}`);
   }
-  assert.equal(layout ? headBinary(actual, layout) : actual.pointer, -expected.pointer * wordWidth || 0);
+  assert.equal(layout ? headBinary(actual, layout) : actual.pointer, expected.pointer * wordWidth || 0);
 }
+
+test('numeric to TM preserves physical left/right direction at every source step', async () => {
+  for (const settings of [
+    { language: 'bf', source: '>><<<>+', cellBits: 8 },
+    { language: 'pdouble', source: 'RRλλλR', symbols: 5 }
+  ]) {
+    const original = project({ ...settings, initialTape: '1 2 3', initialTapeStart: -1 });
+    const converted = convertProgram(original, 'tm');
+    const exported = validateProject(JSON.parse(JSON.stringify(converted.project)));
+    const source = new TapeMachine(original), target = new TapeMachine(exported), width = converted.wordWidth;
+    assert.equal(exported.conversion.orientation, 1);
+    for (let cell = -1; cell <= 1; cell++) {
+      let value = 0;
+      for (let bit = 0; bit < width; bit++) value += Number(target.read(cell * width + bit)) * 2 ** bit;
+      assert.equal(value, source.read(cell));
+    }
+    while (!source.done) {
+      const before = target.pointer;
+      source.step();
+      await stepConverted(target);
+      assert.equal(target.pointer, source.pointer * width || 0);
+      assert.deepEqual(processResult(target), processResult(source));
+      if (source.pointer * width !== before) assert.equal(Math.sign(target.pointer - before), Math.sign(source.pointer - before / width));
+    }
+    assert.equal((await verifyConversion(original, exported)).status, 'equal');
+  }
+});
+
+test('previously exported mirrored numeric TM programs retain their coordinate decoder', async () => {
+  const original = project({ language: 'bf', source: '>' });
+  const converted = convertProgram(original, 'tm').project;
+  converted.source = converted.source.replaceAll(',R', ',L');
+  delete converted.conversion.orientation;
+  converted.conversion.binding = conversionBinding(converted);
+  const legacy = validateProject(JSON.parse(JSON.stringify(converted)));
+  assert.equal(run(legacy).pointer, -8);
+  assert.equal(executionResult(run(legacy)).pointer, 1);
+  assert.equal((await verifyConversion(original, legacy)).status, 'equal');
+  assert.throws(() => validateProject({ ...legacy, conversion: { ...legacy.conversion, orientation: 0 } }), /坐标方向/);
+});
+
+test('binary tape 10 stays 10 on the actual TM tape instead of becoming 01', async () => {
+  for (const initialTape of ['1 0', '0 1', '1 0 0']) {
+    const original = project({ language: 'pdouble', source: 'R', symbols: 2, initialTape });
+    const converted = convertProgram(original, 'tm').project;
+    assert.equal(converted.initialTape, initialTape);
+    const source = new TapeMachine(original), target = new TapeMachine(converted);
+    assert.equal(target.initialTapeStart, source.initialTapeStart);
+    for (let position = source.initialTapeStart; position <= 0; position++) assert.equal(target.read(position), String(source.read(position)));
+    source.step(); target.step();
+    assert.equal(source.pointer, 1); assert.equal(target.pointer, 1);
+    assert.equal((await verifyConversion(original, converted)).status, 'equal');
+  }
+});
 
 test('text encoding remains distinct from executable code, and interactive input requires an actual input fixture', () => {
   const { project: generated } = convertProgram(project({ language: 'tm', source: 'q0 0 -> halt A N' }), 'bf');
