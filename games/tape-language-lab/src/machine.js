@@ -461,7 +461,7 @@ function generatedProject(language, source, settings = {}) {
   });
 }
 
-// Lower one numeric tape cell to a little-endian word at TM position x*width.
+// Lower one numeric tape cell to a most-significant-bit-first word at x*width.
 // Preserve the source tape's left-to-right order and head movement direction.
 function numericToTm(machine) {
   const { language, modulus, program } = machine;
@@ -505,7 +505,7 @@ function numericToTm(machine) {
     for (const offset of positions) {
       const state = offset ? `${label}.${offset}` : label;
       emit(state, offset, value => {
-        if (value !== bit(expected, offset)) return { next: noReturn[offset] };
+        if (value !== bit(expected, width - 1 - offset)) return { next: noReturn[offset] };
         if (offset + 1 === width) return { next: yesReturn[offset] };
         return { next: `${label}.${offset + 1}`, direction: 'R' };
       });
@@ -513,12 +513,13 @@ function numericToTm(machine) {
   }
   function update(label, operation, next) {
     const complete = finishWord(`${label}.return`, next);
+    if (width > 1) travel(label, 0, width - 1, `${label}.bit.${width - 1}`);
     for (const offset of positions) {
-      emit(offset ? `${label}.${offset}` : label, offset, value => {
+      emit(width === 1 ? label : `${label}.bit.${offset}`, offset, value => {
         const write = operation === 'clear' ? 0 : 1 - value;
         const carry = operation === 'clear' || value === (operation === '-' ? 0 : 1);
-        return carry && offset + 1 < width
-          ? { write, next: `${label}.${offset + 1}`, direction: 'R' }
+        return carry && offset > 0
+          ? { write, next: `${label}.bit.${offset - 1}`, direction: 'L' }
           : { write, next: complete[offset] };
       });
     }
@@ -549,7 +550,7 @@ function numericToTm(machine) {
   for (let index = machine.minVisited; index <= machine.maxVisited; index++) {
     const value = machine.read(index);
     for (const offset of positions) {
-      initial.push(String(bit(value, offset)));
+      initial.push(String(bit(value, width - 1 - offset)));
     }
   }
   return generatedProject('tm', rules.join('\n'), {
@@ -627,17 +628,18 @@ function numericIoToTm(machine) {
     const yesReturn = finish(`${label}.yes`, main, yes), noReturn = finish(`${label}.no`, main, no);
     for (let b = 0; b < width; b++) for (const read of [0, 1]) {
       rule(b ? `${label}.${b}` : label, read,
-        read !== bit(expected, b) ? noReturn[b] : b + 1 === width ? yesReturn[b] : `${label}.${b + 1}`,
-        read, read === bit(expected, b) && b + 1 < width ? 'R' : 'N');
+        read !== bit(expected, width - 1 - b) ? noReturn[b] : b + 1 === width ? yesReturn[b] : `${label}.${b + 1}`,
+        read, read === bit(expected, width - 1 - b) && b + 1 < width ? 'R' : 'N');
     }
   }
   function update(label, main, operation, next) {
     const complete = finish(`${label}.return`, main, next);
+    if (width > 1) travel(label, main, main + width - 1, `${label}.bit.${width - 1}`);
     for (let b = 0; b < width; b++) for (const read of [0, 1]) {
       const carry = operation === 'clear' || read === (operation === '-' ? 0 : 1);
-      rule(b ? `${label}.${b}` : label, read,
-        carry && b + 1 < width ? `${label}.${b + 1}` : complete[b],
-        operation === 'clear' ? 0 : 1 - read, carry && b + 1 < width ? 'R' : 'N');
+      rule(width === 1 ? label : `${label}.bit.${b}`, read,
+        carry && b > 0 ? `${label}.bit.${b - 1}` : complete[b],
+        operation === 'clear' ? 0 : 1 - read, carry && b > 0 ? 'L' : 'N');
     }
   }
   function io(label, main, output, next) {
@@ -688,7 +690,7 @@ function numericIoToTm(machine) {
       } else if (op === ',' || op === '.') {
         const label = `io.${op === '.' ? 'out' : 'in'}.${side}`;
         travel(state, main, returnData, `${state}.save.0`);
-        for (let b = 0; b < returnWidth; b++) act(`${state}.save.${b}`, b + 1 === returnWidth ? `${state}.call` : `${state}.save.${b + 1}`, bit(pc, b), b + 1 === returnWidth ? 'N' : 'R');
+        for (let b = 0; b < returnWidth; b++) act(`${state}.save.${b}`, b + 1 === returnWidth ? `${state}.call` : `${state}.save.${b + 1}`, bit(pc, returnWidth - 1 - b), b + 1 === returnWidth ? 'N' : 'R');
         travel(`${state}.call`, returnData + returnWidth - 1, main, label);
       }
       else {
@@ -709,7 +711,7 @@ function numericIoToTm(machine) {
     const dispatch = (pcs, b, name) => {
       if (b === returnWidth) { travel(name, returnData + b - 1, main, stateOf(pcs[0] + 1, side)); return; }
       for (const value of [0, 1]) {
-        const nextPcs = pcs.filter(pc => bit(pc, b) === value);
+        const nextPcs = pcs.filter(pc => bit(pc, returnWidth - 1 - b) === value);
         if (!nextPcs.length) continue;
         const next = `${name}.b${value}`;
         rule(name, value, next, value, b + 1 < returnWidth ? 'R' : 'N');
@@ -719,7 +721,7 @@ function numericIoToTm(machine) {
     dispatch(indices(program.ops.length).filter(pc => program.ops[pc] === op), 0, `${label}.dispatch`);
   }
   const initial = new Map([[origin, 1], [inputCursor, 1], [outputCursor, 1]]);
-  const word = (at, value) => { for (let b = 0; b < width; b++) if (bit(value, b)) initial.set(at + b, 1); };
+  const word = (at, value) => { for (let b = 0; b < width; b++) if (bit(value, width - 1 - b)) initial.set(at + b, 1); };
   for (const [position, value] of machine.cells) word(position >= 0 ? position * stride : (-position - 1) * stride + width, value);
   machine.input.forEach((value, i) => word(i * stride + inputData, value));
   let last = 0;
@@ -1044,6 +1046,7 @@ export function convertProgram(project, target) {
   if (original.language !== 'tm') meaning = {
     kind: compiled.ioLayout ? 'io' : 'numeric', width: widthOf(source.modulus),
     language: original.language, modulus: source.modulus, signedCells: source.signedCells,
+    bitOrder: 'msb-first',
     ...(!compiled.ioLayout ? { orientation: 1 } : {}),
     checkpoints: compiled.ioLayout?.checkpoints ?? { kind: 'tm-pc', length: source.program.ops.length, prefix: 'pc.' },
     ...(compiled.ioLayout ?? {}), ...(meaning ? { inner: meaning } : {})
@@ -1124,6 +1127,10 @@ function validateConversion(value, depth = 0) {
   } else if (value.kind === 'numeric' || value.kind === 'io') {
     if (!['bf', 'pdouble'].includes(value.language) || !integer(value.width, 1, 32) || !integer(value.modulus, 2, MAX_SYMBOLS) || typeof value.signedCells !== 'boolean') throw new Error('转换数值范围无效。');
     Object.assign(result, { width: value.width, language: value.language, modulus: value.modulus, signedCells: value.signedCells });
+    if (value.bitOrder !== undefined) {
+      if (!['msb-first', 'lsb-first'].includes(value.bitOrder)) throw new Error('转换二进制的位序无效。');
+      result.bitOrder = value.bitOrder;
+    }
     if (value.kind === 'numeric' && value.orientation !== undefined) {
       if (![1, -1].includes(value.orientation)) throw new Error('转换纸带的坐标方向无效。');
       result.orientation = value.orientation;
@@ -1237,7 +1244,7 @@ export function executionResult(machine, { process = false } = {}) {
       }
     } else {
       const w = descriptor.width, orientation = descriptor.orientation ?? -1;
-      const word = start => Array.from({ length: w }, (_, b) => bitAt(start + b)).reduce((sum, bit, b) => sum + bit * 2 ** b, 0);
+      const word = start => Array.from({ length: w }, (_, b) => bitAt(start + b)).reduce((sum, bit, b) => sum + bit * 2 ** (descriptor.bitOrder === 'msb-first' ? w - 1 - b : b), 0);
       const positions = new Set([0]);
       for (const position of view.cells.keys()) {
         if (descriptor.kind === 'numeric') positions.add(orientation * Math.floor(position / w));
@@ -1427,9 +1434,9 @@ export function conversionSymbols(project, { observed = [], limit = 256 } = {}) 
   while (basis?.inner) basis = basis.inner;
   if (basis?.kind === 'binary' || !basis && machine.language === 'tm') {
     const alphabet = basis ? basis.layout.symbols : [...machine.alphabet], width = widthOf(alphabet.length);
-    return { total: alphabet.length, capacity: alphabet.length, width, entries: alphabet.slice(0, limit).map((symbol, id) => ({ symbol, id, bits: indices(width).map(i => bit(id, i)) })) };
+    return { total: alphabet.length, capacity: alphabet.length, width, entries: alphabet.slice(0, limit).map((symbol, id) => ({ symbol, id, bits: indices(width).map(i => bit(id, width - 1 - i)) })) };
   }
   const modulus = basis?.modulus ?? machine.modulus, width = widthOf(modulus);
   const values = modulus <= 256 ? indices(modulus) : [...new Set([0, ...observed, ...(basis ? [] : [...machine.cells.values(), ...machine.input])])].sort((a, b) => a - b);
-  return { total: values.length, capacity: modulus, width, entries: values.slice(0, limit).map(id => ({ symbol: id, id, bits: indices(width).map(i => bit(id, i)) })) };
+  return { total: values.length, capacity: modulus, width, entries: values.slice(0, limit).map(id => ({ symbol: id, id, bits: indices(width).map(i => bit(id, width - 1 - i)) })) };
 }
