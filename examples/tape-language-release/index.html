@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#f5f7fb">
   <title>编程语言实验 · 纸带上的小宇宙</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=20261206-tape-order">
-  <script type="module" src="src/app.js?v=20261206-tape-order"></script>
+  <link rel="stylesheet" href="style.css?v=20261206-msb-first">
+  <script type="module" src="src/app.js?v=20261206-msb-first"></script>
 </head>
 <body>
   <main class="shell">
@@ -67,7 +67,7 @@
                 <li><strong>保留输入与坐标。</strong>预置输入写入独立的输入区域，输出指令实际把结果写到输出区域。BF / P′′ 的目标程序会用启动指令准备初始数据；TM 需要连同目标初始纸带及其起始格一起运行。区块分别保存原来的正、负编号格，避免左右坐标混淆。</li>
                 <li><strong>逐步执行后对照。</strong>一个源步骤可能需要多条目标语言指令；页面在对应检查点读回原符号和坐标，逐步比较全部纸带、指针、程序位置或状态、输出前缀和输入读取数量。只要有一步不同，即使最后答案相同也判定失败。底层步数会分别显示，不会把不同的物理步骤说成一样。</li>
               </ol>
-              <p><strong>例如：</strong>8 位数值 5 可以写成低位在前的 <code>1 0 1 0 0 0 0 0</code>。目标程序对这些位执行进位后，<code>0 1 1 0 0 0 0 0</code> 读回的是 6；这一步由目标程序运行得出。多字符 TM 符号则通过编号与符号表还原。</p>
+              <p><strong>例如：</strong>按通常高位在前的顺序，1、2、3、4 写成 <code>1、10、11、100</code>；目标程序使用固定长度的二进制字，不足位数在左边补 0。8 位数值 5 为 <code>0 0 0 0 0 1 0 1</code>，实际执行加一后变成 <code>0 0 0 0 0 1 1 0</code>，即 6。多字符 TM 符号则通过编号与符号表还原。</p>
               <p>对照只说明<strong>本次输入与初始纸带</strong>的实际结果一致，不把一次测试当作所有输入都已验证。需要输入的程序应先提供同一份预置输入；改变输入后需重新转换和对照。</p>
             </details>
             <div class="encoding-actions">
@@ -80,7 +80,7 @@
               <details id="conversion-symbols-panel" open>
                 <summary>自动符号转换表</summary>
                 <p id="conversion-symbols-note"></p>
-                <div class="conversion-symbols-scroll"><table><thead><tr><th>原符号或数值</th><th>自动编号</th><th>二进制编码（低位在前）</th></tr></thead><tbody id="conversion-symbols"></tbody></table></div>
+                <div class="conversion-symbols-scroll"><table><thead><tr><th>原符号或数值</th><th>自动编号</th><th>二进制编码（高位在前）</th></tr></thead><tbody id="conversion-symbols"></tbody></table></div>
               </details>
               <label>目标源码<textarea id="converted-program" rows="5" wrap="off" readonly spellcheck="false"></textarea></label>
               <label id="conversion-initial-label" hidden>目标初始纸带<textarea id="conversion-initial" rows="2" readonly spellcheck="false"></textarea><small id="conversion-initial-placement"></small></label>

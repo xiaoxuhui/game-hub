@@ -1,5 +1,5 @@
-import { TapeMachine, LANGUAGES, DEFAULT_TM_STATES, LIMITS, compile, validateProject, cellModulus, valueRange, nativeCode, convertProgram, conversionBinding, executionResult, verifyConversion, processResult, stepConverted, conversionSymbols, conversionTraceFrame, hasProcessMapping } from './machine.js?v=20261206-tape-order';
-import { EXAMPLES } from './examples.js?v=20261206-tape-order';
+import { TapeMachine, LANGUAGES, DEFAULT_TM_STATES, LIMITS, compile, validateProject, cellModulus, valueRange, nativeCode, convertProgram, conversionBinding, executionResult, verifyConversion, processResult, stepConverted, conversionSymbols, conversionTraceFrame, hasProcessMapping } from './machine.js?v=20261206-msb-first';
+import { EXAMPLES } from './examples.js?v=20261206-msb-first';
 
 const $ = id => document.getElementById(id);
 const STORAGE = 'tape-language-lab.projects.v1';
@@ -614,7 +614,7 @@ function renderSymbolMapping(original, observed = []) {
     ? `字母表容量 ${mapping.capacity.toLocaleString()}，每个编号使用 ${mapping.width} 位。按实际出现的数值预览；其余数值也按同一规则自动转换。`
     : `自动识别 ${mapping.total} 种符号或数值，每个编号使用 ${mapping.width} 位。中文、emoji 和多字符符号保持完整，不限于 0、1、2。`;
   if (mapping.total > mapping.entries.length) $('conversion-symbols-note').textContent += ` 此处显示前 ${mapping.entries.length} 项，全部符号均参与转换。`;
-  $('conversion-symbols-note').textContent += ' 编号只用于编码，原符号会完整还原；空白与字符“0”不会混为一谈。';
+  $('conversion-symbols-note').textContent += ' 二进制按高位在前排列，固定宽度不足时在左侧补 0。编号只用于编码，原符号会完整还原；空白与字符“0”不会混为一谈。';
   $('conversion-symbols').replaceChildren(...mapping.entries.map(entry => {
     const row = document.createElement('tr');
     for (const text of [typeof entry.symbol === 'string' ? JSON.stringify(entry.symbol) : String(entry.symbol), String(entry.id), entry.bits.join(' ')]) {

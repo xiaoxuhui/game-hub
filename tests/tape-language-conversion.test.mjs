@@ -207,7 +207,7 @@ function assertNumericTape(original, target, expected) {
   for (let cell = -3; cell <= 2; cell++) {
     let value = 0;
     for (let index = 0; index < wordWidth; index++) {
-      value += Number(read(cell * wordWidth + index).at(-1)) * 2 ** index;
+      value += Number(read(cell * wordWidth + index).at(-1)) * 2 ** (wordWidth - 1 - index);
     }
     assert.equal(value, expected.read(cell), `cell ${cell}`);
   }
@@ -226,7 +226,7 @@ test('numeric to TM preserves physical left/right direction at every source step
     assert.equal(exported.conversion.orientation, 1);
     for (let cell = -1; cell <= 1; cell++) {
       let value = 0;
-      for (let bit = 0; bit < width; bit++) value += Number(target.read(cell * width + bit)) * 2 ** bit;
+      for (let bit = 0; bit < width; bit++) value += Number(target.read(cell * width + bit)) * 2 ** (width - 1 - bit);
       assert.equal(value, source.read(cell));
     }
     while (!source.done) {
@@ -246,6 +246,7 @@ test('previously exported mirrored numeric TM programs retain their coordinate d
   const converted = convertProgram(original, 'tm').project;
   converted.source = converted.source.replaceAll(',R', ',L');
   delete converted.conversion.orientation;
+  delete converted.conversion.bitOrder;
   converted.conversion.binding = conversionBinding(converted);
   const legacy = validateProject(JSON.parse(JSON.stringify(converted)));
   assert.equal(run(legacy).pointer, -8);
@@ -299,7 +300,7 @@ for (const [language, examples] of Object.entries(EXAMPLES)) {
 test('comparison detects a runnable but wrong target instead of trusting conversion metadata', async () => {
   const original = project({ language: 'bf', source: '+' });
   const bad = structuredClone(convertProgram(original, 'tm').project);
-  bad.source = bad.source.replace('->halt,1,N', '->halt,0,N');
+  bad.source = bad.source.replace('pc.0.bit.7,0->pc.0.return.7,1,N', 'pc.0.bit.7,0->pc.0.return.7,0,N');
   bad.conversion.binding = conversionBinding(bad);
   const checked = await verifyConversion(original, bad);
   assert.equal(checked.status, 'different');
@@ -337,8 +338,76 @@ test('large numeric alphabets generate exact codes for observed values without e
   const mapping = conversionSymbols(project({language:'bf',cellBits:32,source:'+',initialTape:'1024'}), {observed:[4294967295]});
   assert.equal(mapping.capacity, 4294967296); assert.equal(mapping.width,32);
   assert.deepEqual(mapping.entries.map(row=>row.id),[0,1024,4294967295]);
-  assert.equal(mapping.entries.find(row=>row.id===1024).bits[10],1);
+  assert.equal(mapping.entries.find(row=>row.id===1024).bits[21],1);
   assert.ok(mapping.entries.find(row=>row.id===4294967295).bits.every(bit=>bit===1));
+});
+
+test('1, 2, 3, 4 use ordinary binary order in mappings and in the actual TM data words', async () => {
+  const mapping = conversionSymbols(project({ language: 'pdouble', symbols: 8, source: '' }));
+  assert.deepEqual(mapping.entries.slice(1, 5).map(row => row.bits.join('')), ['001', '010', '011', '100']);
+  for (const original of [
+    project({ language: 'bf', source: '++++' }),
+    project({ language: 'pdouble', symbols: 8, source: 'λRλRλRλR' })
+  ]) {
+    const converted = validateProject(JSON.parse(JSON.stringify(convertProgram(original, 'tm').project)));
+    const source = new TapeMachine(original), target = new TapeMachine(converted), width = converted.conversion.width;
+    const words = [];
+    while (!source.done) {
+      const changesValue = ['+', 'λ'].includes(source.program.ops[source.pc]);
+      source.step(); await stepConverted(target);
+      assert.deepEqual(processResult(target), processResult(source));
+      if (changesValue) {
+        const actual = Array.from({ length: width }, (_, i) => target.read(i)).join('');
+        assert.equal(actual, source.read(0).toString(2).padStart(width, '0'));
+        words.push(actual.replace(/^0+(?=.)/, ''));
+      }
+    }
+    assert.deepEqual(words, ['1', '10', '11', '100']);
+  }
+});
+
+test('TM initial data, input and actual output words all store the high bit first', async () => {
+  const original = project({ language: 'bf', source: ',.+.+.+.', input: '1', inputMode: 'decimal', inputPolicy: 'preset', initialTape: '2 4', initialTapeStart: 1 });
+  const converted = validateProject(JSON.parse(JSON.stringify(convertProgram(original, 'tm').project)));
+  const target = new TapeMachine(converted), layout = converted.conversion;
+  assert.equal(layout.bitOrder, 'msb-first');
+  const word = start => Array.from({ length: layout.width }, (_, i) => target.read(start + i)).join('');
+  assert.equal(word(layout.inputData), '00000001');
+  assert.equal(word(layout.stride), '00000010');
+  assert.equal(word(layout.stride * 2), '00000100');
+  while (!target.done) await stepConverted(target);
+  assert.deepEqual([0, 1, 2, 3].map(i => word(i * layout.stride + layout.outputData)), ['00000001', '00000010', '00000011', '00000100']);
+  assert.deepEqual(executionResult(target).numericOutput, [1, 2, 3, 4]);
+  assert.equal((await verifyConversion(original, converted)).status, 'equal');
+});
+
+test('TM symbol codes on native BF and P double prime tapes read high bit first from left to right', () => {
+  const original = project({ language: 'tm', blankSymbol: '_', initialTape: '甲 乙 丙 丁', source: 'q0 甲 -> halt 甲 N' });
+  const mapping = conversionSymbols(original);
+  assert.deepEqual(mapping.entries.slice(1, 5).map(row => row.bits.join('')), ['001', '010', '011', '100']);
+  for (const language of ['bf', 'pdouble']) {
+    const converted = convertProgram(original, language), target = run(converted.project), layout = converted.layout;
+    const physicalWords = [0, 1, 2, 3].map(position => [...layout.positive].sort((a, b) => a - b).map(offset => target.read(-position * layout.block + offset)).join(''));
+    assert.deepEqual(physicalWords, ['001', '010', '011', '100']);
+  }
+});
+
+test('older little-endian TM exports still decode according to their saved convention', async () => {
+  const original = project({ language: 'bf', source: '>', initialTape: '1 2', initialTapeStart: 0 });
+  for (const orientation of [1, -1]) {
+    const old = convertProgram(original, 'tm').project;
+    delete old.conversion.bitOrder;
+    if (orientation === -1) {
+      delete old.conversion.orientation;
+      old.source = old.source.replaceAll(',R', ',L');
+    }
+    old.initialTape = orientation === 1 ? '1 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0' : '0 1 0 0 0 0 0 0 1 0 0 0 0 0 0 0';
+    old.initialTapeStart = orientation === 1 ? 0 : -8;
+    old.conversion.binding = conversionBinding(old);
+    const restored = validateProject(JSON.parse(JSON.stringify(old)));
+    assert.deepEqual(executionResult(run(restored)), executionResult(run(original)));
+    assert.equal((await verifyConversion(original, restored)).status, 'equal');
+  }
 });
 
 test('every source step, including Unicode output prefixes, is compared and can be replayed', async () => {
@@ -357,7 +426,7 @@ test('every source step, including Unicode output prefixes, is compared and can 
 test('a wrong intermediate write is rejected even when both programs would finish with identical output and tape', async () => {
   const original=project({language:'bf',source:'+[-]'});
   const corrupted=structuredClone(convertProgram(original,'tm').project);
-  corrupted.source=corrupted.source.replace('pc.0,0->pc.1,1,N','pc.0,0->pc.1,0,N');
+  corrupted.source=corrupted.source.replace('pc.0.bit.7,0->pc.0.return.7,1,N','pc.0.bit.7,0->pc.0.return.7,0,N');
   corrupted.conversion.binding=conversionBinding(corrupted);
   assert.deepEqual(executionResult(run(original)),executionResult(run(corrupted)));
   const checked=await verifyConversion(original,corrupted);
@@ -388,7 +457,7 @@ test('no-rule cleanup cannot hide a state change, and initial terminal states ne
 test('wrong control flow is caught even if final tape and output agree', async () => {
   const original=project({language:'bf',source:'++[-]'});
   const corrupted=structuredClone(convertProgram(original,'tm').project);
-  corrupted.source=corrupted.source.replace('pc.0,0->pc.1,1,N','pc.0,0->pc.2,1,N');
+  corrupted.source=corrupted.source.replaceAll('->pc.1,','->pc.2,');
   corrupted.conversion.binding=conversionBinding(corrupted);
   assert.deepEqual(executionResult(run(original)),executionResult(run(corrupted)));
   const checked=await verifyConversion(original,corrupted);
