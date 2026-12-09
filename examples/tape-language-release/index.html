@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#f5f7fb">
   <title>编程语言实验 · 纸带上的小宇宙</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=20261210-bf2d">
-  <script type="module" src="src/app.js?v=20261210-bf2d"></script>
+  <link rel="stylesheet" href="style.css?v=20261210-cube">
+  <script type="module" src="src/app.js?v=20261210-cube"></script>
 </head>
 <body>
   <main class="shell">
@@ -16,10 +16,10 @@
       <div class="file-actions"><span id="save-state" role="status">草稿保存在本机</span><button id="export" class="quiet">导出实验</button><button id="import" class="quiet">导入</button><input id="file" type="file" accept="application/json,.json" hidden></div>
     </header>
     <section class="intro">
-      <div><p class="eyebrow">几条指令，无限种可能。</p><h1>看看程序，如何一步步发生<span>。</span></h1><p>用 BF、二维 BF、P′′ 或 TM 图灵机编程，观察每一步如何改变纸带或网格。</p></div>
-      <span class="scope-label"><span aria-hidden="true">↔</span> 只探索纸带类语言</span>
+      <div><p class="eyebrow">几条指令，无限种可能。</p><h1>看看程序，如何一步步发生<span>。</span></h1><p>用纸带、二维网格或魔方展开图，观察一条条指令如何改变状态。</p></div>
+      <span class="scope-label"><span aria-hidden="true">↔</span> 从指令观察变化</span>
     </section>
-    <div class="language-bar"><div class="language-tabs" role="group" aria-label="选择编程语言"><button id="lang-bf" data-language="bf" aria-pressed="true">BF</button><button id="lang-bf2d" data-language="bf2d" aria-pressed="false">BF 2D <small>二维</small></button><button id="lang-pdouble" data-language="pdouble" aria-pressed="false">P′′ <small>P double prime</small></button><button id="lang-tm" data-language="tm" aria-pressed="false">TM <small>图灵机</small></button></div><p id="language-summary">8 位单元 · 双向无限纸带</p></div>
+    <div class="language-bar"><div class="language-tabs" role="group" aria-label="选择实验"><button id="lang-bf" data-language="bf" aria-pressed="true">BF</button><button id="lang-bf2d" data-language="bf2d" aria-pressed="false">BF 2D <small>二维</small></button><button id="lang-pdouble" data-language="pdouble" aria-pressed="false">P′′ <small>P double prime</small></button><button id="lang-tm" data-language="tm" aria-pressed="false">TM <small>图灵机</small></button><button id="lang-cube" aria-pressed="false">魔方 <small>2D 展开图</small></button></div><p id="language-summary">8 位单元 · 双向无限纸带</p></div>
     <div class="cell-settings" aria-label="纸带单元范围设置"><label id="cell-bits-label" for="cell-bits">BF 单元大小<select id="cell-bits"><option value="8">8 位</option><option value="16">16 位</option><option value="32">32 位</option></select></label><label id="signed-cells-label"><input id="signed-cells" type="checkbox">有符号数（允许负数）</label><label id="symbols-label" for="symbols" hidden>纸带字母表大小<input id="symbols" type="number" min="2" max="4294967296" step="1" value="2"></label><label id="tm-blank-label" for="tm-blank" hidden>空白符号<input id="tm-blank" type="text" value="0" spellcheck="false" autocapitalize="off" autocomplete="off"></label><span id="cell-range">有效范围：0～255</span><details id="tm-alphabet" hidden><summary id="tm-alphabet-count">字母表</summary><code id="tm-alphabet-symbols"></code></details></div>
     <div id="message" class="message" role="status" aria-live="polite" hidden></div>
     <div class="workspace">
@@ -129,6 +129,34 @@
         </section>
       </div>
     </div>
+    <section id="cube-lab" class="cube-lab" hidden aria-label="二维魔方展开图实验">
+      <div class="cube-layout">
+        <section class="panel cube-controls">
+          <div class="panel-heading"><h2>魔方指令实验</h2><div class="cube-file-actions"><button id="cube-export" class="quiet">导出</button><button id="cube-import" class="quiet">导入</button><input id="cube-file" type="file" accept="application/json,.json" hidden></div></div>
+          <div class="cube-control-body">
+            <label class="cube-field" for="cube-start">开局状态<select id="cube-start"><option value="solved">复原开局</option><option value="scrambled">打乱开局</option></select></label>
+            <div class="cube-actions"><button id="cube-scramble" type="button">重新打乱</button><button id="cube-solve-start" type="button">恢复复原开局</button></div>
+            <details id="cube-scramble-panel" class="cube-scramble-panel" hidden><summary>本次打乱指令</summary><p id="cube-scramble-text"></p><div class="cube-actions"><button id="cube-replay-scramble" type="button">逐步看打乱</button><button id="cube-inverse-scramble" type="button">载入复原步骤</button></div><small>复原步骤按相反顺序撤销本次打乱，载入会替换输入框中的指令。</small></details>
+            <div class="cube-input-heading"><label for="cube-moves">输入转动指令</label><div><button id="cube-example" class="quiet" type="button">载入示例</button><button id="cube-clear" class="quiet" type="button">清空</button></div></div>
+            <textarea id="cube-moves" rows="5" maxlength="50000" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="例如 U U' U2 R U R' U'" aria-describedby="cube-notation cube-error"></textarea>
+            <p id="cube-error" class="cube-error" role="alert"></p>
+            <p id="cube-notation" class="cube-help"><code>U D L R F B</code> 分别表示上、下、左、右、前、后面。面对正在转动的那一面：字母为顺时针 90°，加 <code>'</code> 为逆时针，加 <code>2</code> 为 180°。可连续输入或用空格、换行分隔。</p>
+            <details class="cube-quick"><summary>快捷输入转动</summary><div id="cube-quick-input"></div></details>
+            <div class="cube-transport"><button id="cube-play" class="primary" type="button">播放</button><button id="cube-pause" type="button" disabled>暂停</button><button id="cube-previous" type="button">上一步</button><button id="cube-next-step" type="button">下一步</button><button id="cube-restart" class="quiet" type="button">回到开局</button></div>
+            <label class="cube-speed" for="cube-speed">播放速度<select id="cube-speed"><option value="0.5">0.5 步 / 秒</option><option value="1" selected>1 步 / 秒</option><option value="2">2 步 / 秒</option><option value="4">4 步 / 秒</option><option value="8">8 步 / 秒</option></select></label>
+            <small id="cube-save" class="cube-save" role="status"></small>
+          </div>
+        </section>
+        <section class="panel cube-view">
+          <div class="panel-heading"><h2>三阶魔方 · 二维展开图</h2><span id="cube-state" class="status" role="status">已复原</span></div>
+          <div class="cube-view-toolbar"><span>固定朝向：U 在上，F 在前</span><label><input id="cube-numbers" type="checkbox" checked>显示数字</label></div>
+          <div id="cube-net" class="cube-net" role="group" aria-label="魔方六面展开图"></div>
+          <div id="cube-legend" class="cube-legend" aria-label="数字与颜色对应表"></div>
+          <div class="cube-progress"><div class="cube-progress-heading"><strong id="cube-position">0 / 0</strong><span id="cube-current">当前为开局状态</span></div><input id="cube-slider" type="range" min="0" max="0" value="0" step="1" aria-label="选择魔方执行步骤"><p id="cube-next" role="status"></p><div id="cube-move-list" class="cube-move-list" aria-label="已识别的转动步骤"></div><small id="cube-list-note"></small></div>
+        </section>
+      </div>
+      <p class="cube-footnote">数字始终对应同一种颜色，每次转动会同时移动当前面与相邻面的色块。编辑指令会回到所选开局；上一步和进度条可以查看真实的中间状态。记法参考 <a href="https://www.worldcubeassociation.org/regulations/#article-12-notation" target="_blank" rel="noreferrer">WCA 转动记法</a>。</p>
+    </section>
     <section class="reference" aria-labelledby="reference-title"><div><h2 id="reference-title">随手查指令</h2><p id="reference-subtitle">八个符号，完成整个程序。</p></div><dl id="commands"></dl></section>
     <footer><span>纸带按需生长。<span id="model-note">BF：8 位回绕，允许负地址。</span></span><details><summary>运行约定与参考</summary><p>连续运行没有累计步数上限，可随时手动暂停。TM 运行时按需扩展纸带。BF 和 P′′ 最多记录 100,000 个非零格，输入与输出最多各记录 65,536 项。修改代码或初始数据会重置运行；自动保存与导出保存的是代码和初始设置。</p><p>默认执行到 , 时暂停询问输入，多个数字用逗号分隔、依次读取。队列用完再次询问；选择“结束输入”后写入 0。也可切回预先输入。P′′ 的 , 是本实验的输入扩展，数值必须小于字母表大小。P′′ 在本实验中加入向右延伸扩展，纸带可向左右两侧按需生长。</p><p>参考：<a href="https://brainfuck.org/brainfuck.html" target="_blank" rel="noreferrer">BF 指令说明</a> · <a href="https://www.cs.unibo.it/~martini/PP/bohm-jac.pdf" target="_blank" rel="noreferrer">Böhm 与 Jacopini 论文 §3</a>。</p></details><span class="version">v0.1.0 · 本地实验</span></footer>
   </main>

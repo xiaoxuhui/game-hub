@@ -1,5 +1,6 @@
-import { TapeMachine, LANGUAGES, DEFAULT_TM_STATES, LIMITS, compile, validateProject, cellModulus, valueRange, nativeCode, convertProgram, conversionBinding, executionResult, verifyConversion, processResult, stepConverted, conversionSymbols, conversionTraceFrame, hasProcessMapping } from './machine.js?v=20261210-bf2d';
-import { EXAMPLES } from './examples.js?v=20261210-bf2d';
+import { TapeMachine, LANGUAGES, DEFAULT_TM_STATES, LIMITS, compile, validateProject, cellModulus, valueRange, nativeCode, convertProgram, conversionBinding, executionResult, verifyConversion, processResult, stepConverted, conversionSymbols, conversionTraceFrame, hasProcessMapping } from './machine.js?v=20261210-cube';
+import { EXAMPLES } from './examples.js?v=20261210-cube';
+import { mountCubeLab } from './cube-ui.js?v=20261210-cube';
 
 const $ = id => document.getElementById(id);
 const STORAGE = 'tape-language-lab.projects.v1';
@@ -25,6 +26,26 @@ let logicalStepBusy = false;
 let viewCenter = 0, tapeFrame = 0, tapeTime = 0, drag = null;
 let centerY = 0;
 const isBf = () => language === 'bf' || language === 'bf2d';
+let cubeMode = false, cubeLab;
+function setCubeMode(show) {
+  if (show) { pause(); conversionController?.abort(); logicalStepController?.abort(); render(); } else cubeLab?.pause();
+  cubeMode = show;
+  for (const selector of ['.workspace','.cell-settings','.reference','footer','.file-actions','#message']) {
+    const element = document.querySelector(selector);
+    if (selector === '#message') { if (show) element.hidden = true; }
+    else element.hidden = show;
+  }
+  $('cube-lab').hidden = !show;
+  $('lang-cube').setAttribute('aria-pressed',String(show));
+  document.querySelectorAll('[data-language]').forEach(button=>button.setAttribute('aria-pressed',String(!show && button.dataset.language===language)));
+  if (show) $('language-summary').textContent = '三阶魔方 · 数字对应颜色 · 逐步转动';
+  else render();
+  try {
+    if(show && location.hash !== '#cube')history.replaceState(null,'','#cube');
+    else if(!show && location.hash === '#cube')history.replaceState(null,'',location.pathname+location.search);
+  } catch {}
+  try { localStorage.setItem('tape-language-lab.active-view',show ? 'cube' : 'language'); } catch {}
+}
 let tapeCells = new Map();
 let instructionProgram = null, instructionPc = -1;
 let instructionText = '', instructionWindowStart = 0, instructionWindowEnd = 0;
@@ -413,6 +434,7 @@ function renderOutput() {
   }
 }
 function render() {
+  if (cubeMode) return;
   const start = $('initial-tape-start').value.trim();
   const is2d = language === 'bf2d';
   const positionHint = start !== '' ? `第一项放在 ${start} 号格，后续项按编号递增。` : language === 'tm' || is2d ? '默认第一项放在 0 号格。' : '默认最后一项放在 0 号格。';
@@ -593,6 +615,7 @@ $('show-initial-tape').addEventListener('click', () => {
 });
 $('tm-settings').addEventListener('input', () => { message(); createMachine(); persist(); });
 document.querySelectorAll('[data-language]').forEach(button => button.addEventListener('click', () => {
+  setCubeMode(false);
   if (language === button.dataset.language) return;
   projects[language] = project(); applyProject(projects[button.dataset.language]); persist();
 }));
@@ -854,4 +877,7 @@ document.addEventListener('visibilitychange', () => {
 });
 applyProject(projects[language]);
 if (saveIssue) message(saveIssue, true);
+cubeLab = mountCubeLab($('cube-lab'));
+$('lang-cube').addEventListener('click',()=>setCubeMode(true));
+try { if(location.hash==='#cube'||localStorage.getItem('tape-language-lab.active-view')==='cube')setCubeMode(true); } catch {}
 
