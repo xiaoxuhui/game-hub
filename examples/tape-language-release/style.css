@@ -91,3 +91,13 @@
 #process-index { width: 86px; }
 #process-slider { width: 100%; }
 #step-converted { color: var(--blue); }
+.bf2d-note { margin: 0; padding: 0 22px 18px; color: #637088; font-size: 12px; line-height: 1.8; }
+.tape.plane { row-gap: 9px; }
+.plane-viewport { padding-top: 12px; padding-bottom: 8px; }
+.plane .cell .value { height: 40px; }
+.plane .cell small { padding: 5px 0 2px; font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plane .cell.current::before { content: none; }
+.plane .cell.origin:not(.current) .value { border-color: #9dafd1; border-style: dashed; }
+.plane .cell.origin small { color: #647ba7; }
+@media(max-width:800px) { .language-bar { align-items: stretch; flex-direction: column; gap: 9px; } .language-tabs button { flex: 1; } .language-bar p { margin: 0; } }
+@media(max-width:480px) { .language-tabs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); } .language-tabs button { padding: 9px 8px; } .plane .cell small { font-size: 8px; } }

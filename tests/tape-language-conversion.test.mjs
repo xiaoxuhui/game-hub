@@ -279,6 +279,7 @@ test('text encoding remains distinct from executable code, and interactive input
 });
 
 for (const [language, examples] of Object.entries(EXAMPLES)) {
+  if (language === 'bf2d') continue;
   for (const [index, example] of examples.entries()) {
     for (const target of ['bf', 'pdouble', 'tm'].filter(name => name !== language)) {
       test(`${language} to ${target}: execute ${example.name} and compare every observable result`, async () => {

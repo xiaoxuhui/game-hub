@@ -1,5 +1,6 @@
 export const LANGUAGES = Object.freeze({
   bf: { name: 'BF', commands: '><+-.,[]', open: '[', close: ']' },
+  bf2d: { name: 'BF 2D · 二维 BF', commands: '><^v+-.,[]', open: '[', close: ']' },
   pdouble: { name: 'P′′ · P double prime', commands: 'λR(),', open: '(', close: ')' },
   tm: { name: 'TM · 图灵机' }
 });
@@ -12,7 +13,7 @@ export function valueRange(modulus, signed = false) {
 export function cellModulus(language, symbols = 2, cellBits = 8) {
   if (!CELL_BITS.includes(cellBits)) throw new Error('BF 单元大小必须是 8、16 或 32 位。');
   if (!Number.isInteger(symbols) || symbols < 2 || symbols > MAX_SYMBOLS) throw new Error('纸带字母表大小必须是 2～4294967296。');
-  return language === 'bf' ? 2 ** cellBits : symbols;
+  return language === 'bf' || language === 'bf2d' ? 2 ** cellBits : symbols;
 }
 
 export class ProgramError extends Error {
@@ -259,7 +260,7 @@ export function validateProject(value) {
   if (value.signedCells !== undefined && typeof value.signedCells !== 'boolean') throw new Error('有符号数设置无效。');
   if (value.functionsEnabled !== undefined && typeof value.functionsEnabled !== 'boolean') throw new Error('函数扩展设置无效。');
   if (value.speed !== undefined && !(value.speed === 'turbo' || typeof value.speed === 'string' && /^\d+$/.test(value.speed) && Number.isSafeInteger(Number(value.speed)) && Number(value.speed) > 0)) throw new Error('运行速度必须是正整数或不限速。');
-  const signed = value.language === 'bf' && value.signedCells === true;
+  const signed = ['bf', 'bf2d'].includes(value.language) && value.signedCells === true;
   // An unfinished draft can be saved; execution performs syntax validation.
   if (value.source.length > LIMITS.source || value.initialTape.length > 700000 || value.input.length > 300000) throw new Error('实验文件过大。');
   if (value.language !== 'tm' && value.inputPolicy !== 'ask') {
@@ -267,12 +268,14 @@ export function validateProject(value) {
     if ([...input].some(number => number >= modulus)) throw new Error(`输入必须在 0～${modulus - 1} 范围内。`);
   }
   const initialValues = isTm ? tapeTokens(value.initialTape) : parseTape(value.initialTape, modulus, signed);
-  initialTapeIndex(value.initialTapeStart, isTm, initialValues.length);
+  initialTapeIndex(value.initialTapeStart, isTm || value.language === 'bf2d', initialValues.length);
+  if (value.language === 'bf2d' && value.initialTapeRow !== undefined && !Number.isSafeInteger(value.initialTapeRow)) throw new Error('初始行 y 必须是精确整数范围内的整数。');
   const keys = ['format', 'version', 'language', 'source', 'input', 'initialTape', 'inputMode'];
   if (!isTm) keys.push('symbols');
   if (value.inputPolicy !== undefined) keys.push('inputPolicy');
   if (value.askInputMode !== undefined) keys.push('askInputMode');
   if (value.initialTapeStart !== undefined) keys.push('initialTapeStart');
+  if (value.language === 'bf2d' && value.initialTapeRow !== undefined) keys.push('initialTapeRow');
   if (value.cellBits !== undefined) keys.push('cellBits');
   if (value.signedCells !== undefined) keys.push('signedCells');
   if (value.functionsEnabled !== undefined) keys.push('functionsEnabled');
@@ -281,6 +284,7 @@ export function validateProject(value) {
   if (value.language === 'tm' && value.tmStates !== undefined) project.tmStates = normalizeTmStates(value.tmStates);
   if (isTm && value.blankSymbol !== undefined) project.blankSymbol = normalizeBlankSymbol(value.blankSymbol);
   if (value.conversion !== undefined) {
+    if (value.language === 'bf2d') throw new Error('二维 BF 暂不支持跨语言转换文件。');
     project.conversion = validateConversion(value.conversion);
     if (project.conversion.binding !== conversionBinding(project)) throw new Error('转换结果的代码或初始设置已改变，请重新转换。');
   }
@@ -337,27 +341,31 @@ export function decodeProject(code, symbols = ['0', '1', '2']) {
 }
 
 export class TapeMachine {
-  constructor({ source = '', language = 'bf', input = '', inputMode = 'text', inputPolicy = 'preset', initialTape = '', initialTapeStart, symbols = 2, cellBits = 8, signedCells = false, functionsEnabled = false, tmStates, blankSymbol, conversion } = {}) {
+  constructor({ source = '', language = 'bf', input = '', inputMode = 'text', inputPolicy = 'preset', initialTape = '', initialTapeStart, initialTapeRow = 0, symbols = 2, cellBits = 8, signedCells = false, functionsEnabled = false, tmStates, blankSymbol, conversion } = {}) {
     this.language = language;
     this.conversion = conversion;
     const isTm = language === 'tm';
+    this.is2d = language === 'bf2d';
+    if (this.is2d && !Number.isSafeInteger(initialTapeRow)) throw new Error('初始行 y 必须是精确整数范围内的整数。');
+    if (this.is2d && conversion) throw new Error('二维 BF 暂不支持跨语言转换文件。');
     this.modulus = isTm ? null : cellModulus(language, symbols, cellBits);
     this.blankSymbol = isTm ? normalizeBlankSymbol(blankSymbol) : 0;
     if (typeof signedCells !== 'boolean') throw new Error('有符号数设置无效。');
-    this.signedCells = language === 'bf' && signedCells;
+    this.signedCells = (language === 'bf' || this.is2d) && signedCells;
     this.program = compile(source, language, { functionsEnabled, tmStates });
     if (!['ask', 'preset'].includes(inputPolicy)) throw new Error('输入方式无效。');
     this.inputPolicy = inputPolicy; this.waitingForInput = false; this.inputEnded = false;
     this.input = language === 'tm' || inputPolicy === 'ask' ? [] : Array.from(parseInput(input, inputMode, this.modulus, this.signedCells));
     if (this.input.some(value => value >= this.modulus)) throw new Error(`输入必须在 0～${this.modulus - 1} 范围内。`);
     this.inputAt = 0; this.output = []; this.numericOutput = []; this.cells = new Map();
-    this.pointer = 0; this.pc = 0; this.steps = 0;
+    this.pointer = 0; this.pointerY = 0; this.pc = 0; this.steps = 0;
     this.minVisited = 0; this.maxVisited = 0; this.lastWrite = null;
     this.error = null;
     const values = isTm ? tapeTokens(initialTape) : parseTape(initialTape, this.modulus, this.signedCells);
-    const firstIndex = initialTapeIndex(initialTapeStart, isTm, values.length);
+    const firstIndex = initialTapeIndex(initialTapeStart, isTm || this.is2d, values.length);
     this.initialTapeStart = firstIndex;
-    values.forEach((value, i) => { if (value !== this.blankSymbol) this.cells.set(firstIndex + i, value); });
+    this.initialTapeRow = this.is2d ? initialTapeRow : 0;
+    values.forEach((value, i) => { if (value !== this.blankSymbol) this.cells.set(this.cellKey(firstIndex + i, this.initialTapeRow), value); });
     this.minVisited = values.length ? Math.min(0, firstIndex) : 0;
     this.maxVisited = values.length ? Math.max(0, firstIndex + (values.length - 1)) : 0;
     if (isTm) {
@@ -368,7 +376,8 @@ export class TapeMachine {
   }
   get done() { return this.pc >= this.program.ops.length; }
   get value() { return this.read(this.pointer); }
-  read(index) { return this.cells.get(index) ?? this.blankSymbol; }
+  cellKey(x, y = this.pointerY) { return this.is2d ? `${x},${y}` : x; }
+  read(index, y = this.pointerY) { return this.cells.get(this.cellKey(index, y)) ?? this.blankSymbol; }
   display(value) { return this.signedCells && value >= this.modulus / 2 ? value - this.modulus : value; }
   provideInput(text, mode = 'decimal') {
     if (!this.waitingForInput) throw new Error('当前没有等待输入。');
@@ -380,14 +389,20 @@ export class TapeMachine {
   }
   finishInput() { this.inputEnded = true; this.waitingForInput = false; }
   write(value) {
-    if (value === this.blankSymbol) this.cells.delete(this.pointer);
+    const key = this.cellKey(this.pointer);
+    if (value === this.blankSymbol) this.cells.delete(key);
     else {
-      if (this.language !== 'tm' && this.cells.size >= LIMITS.cells && !this.cells.has(this.pointer)) {
+      if (this.language !== 'tm' && this.cells.size >= LIMITS.cells && !this.cells.has(key)) {
         throw new Error('已达到 100,000 个非零格的运行保护上限，请重置后缩小实验。');
       }
-      this.cells.set(this.pointer, value);
+      this.cells.set(key, value);
     }
     this.lastWrite = this.pointer;
+  }
+  moveVertical(delta) {
+    const next = this.pointerY + delta;
+    if (!Number.isSafeInteger(next)) throw new Error('网格行坐标超出精确整数范围。');
+    this.pointerY = next;
   }
   move(delta) {
     const next = this.pointer + delta;
@@ -429,6 +444,8 @@ export class TapeMachine {
     try {
       if (op === '>' || op === 'R') this.move(1);
       else if (op === '<') this.move(-1);
+      else if (op === '^' && this.is2d) this.moveVertical(-1);
+      else if (op === 'v' && this.is2d) this.moveVertical(1);
       else if (op === '+' || op === 'λ') {
         this.write((this.value + 1) % this.modulus);
         if (op === 'λ') this.move(-1);
@@ -1029,6 +1046,7 @@ function numericToBinary(machine, target) {
 
 export function convertProgram(project, target) {
   const original = validateProject(project);
+  if (original.language === 'bf2d' || target === 'bf2d') throw new Error('二维 BF 的跨语言转换尚未实现，请在二维编辑器中直接运行；不会忽略上下移动来假装转换成功。');
   if (!['bf', 'pdouble', 'tm'].includes(target) || target === original.language) throw new Error('请选择另一种目标语言。');
   const source = new TapeMachine(original);
   if (original.language !== 'tm' && target !== 'tm') {
@@ -1172,6 +1190,13 @@ function atCheckpoint(view, descriptor) {
 
 export function executionResult(machine, { process = false } = {}) {
   if (!machine.done && !machine.error && !process) throw new Error('程序尚未结束，不能把中间编码当作最终结果。');
+  if (machine.is2d) return {
+    language: 'bf2d', blank: 0,
+    tape: [...machine.cells].map(([key, value]) => [key.split(',').map(Number), value]).sort((a, b) => a[0][1] - b[0][1] || a[0][0] - b[0][0]),
+    pointer: [machine.pointer, machine.pointerY], outcome: machine.error ? 'error' : machine.done ? 'halt' : 'running', error: machine.error,
+    output: [...machine.output], numericOutput: [...machine.numericOutput], inputAt: machine.inputAt,
+    ...(process ? { control: { pc: machine.pc, state: null } } : {})
+  };
   let view = {
     cells: machine.cells, pointer: machine.pointer, blank: machine.blankSymbol, language: machine.language,
     outcome: machine.error ? 'error' : !machine.done ? 'running' : machine.language === 'tm' ? machine.tmStop : 'halt',

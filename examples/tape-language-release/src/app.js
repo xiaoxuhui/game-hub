@@ -1,5 +1,5 @@
-import { TapeMachine, LANGUAGES, DEFAULT_TM_STATES, LIMITS, compile, validateProject, cellModulus, valueRange, nativeCode, convertProgram, conversionBinding, executionResult, verifyConversion, processResult, stepConverted, conversionSymbols, conversionTraceFrame, hasProcessMapping } from './machine.js?v=20261206-msb-first';
-import { EXAMPLES } from './examples.js?v=20261206-msb-first';
+import { TapeMachine, LANGUAGES, DEFAULT_TM_STATES, LIMITS, compile, validateProject, cellModulus, valueRange, nativeCode, convertProgram, conversionBinding, executionResult, verifyConversion, processResult, stepConverted, conversionSymbols, conversionTraceFrame, hasProcessMapping } from './machine.js?v=20261210-bf2d';
+import { EXAMPLES } from './examples.js?v=20261210-bf2d';
 
 const $ = id => document.getElementById(id);
 const STORAGE = 'tape-language-lab.projects.v1';
@@ -23,6 +23,8 @@ let activeConversion = null, conversionController = null, resultViewMachine = nu
 let processReport = null, logicalStepController = null;
 let logicalStepBusy = false;
 let viewCenter = 0, tapeFrame = 0, tapeTime = 0, drag = null;
+let centerY = 0;
+const isBf = () => language === 'bf' || language === 'bf2d';
 let tapeCells = new Map();
 let instructionProgram = null, instructionPc = -1;
 let instructionText = '', instructionWindowStart = 0, instructionWindowEnd = 0;
@@ -46,6 +48,7 @@ function project() {
     settings.blankSymbol = $('tm-blank').value.trim();
   }
   if (language === 'pdouble') settings.askInputMode = askInputMode;
+  if (language === 'bf2d') settings.initialTapeRow = Number($('initial-tape-row').value);
   if ($('initial-tape-start').value.trim() !== '') settings.initialTapeStart = Number($('initial-tape-start').value);
   if (activeConversion?.binding === conversionBinding(settings)) settings.conversion = activeConversion;
   return settings;
@@ -100,7 +103,7 @@ function createMachine(report = false) {
     $('tm-alphabet-count').textContent = alphabet ? `字母表 · ${alphabet.size.toLocaleString()} 个符号` : '字母表';
     $('tm-alphabet-symbols').textContent = alphabet ? [...alphabet].join('  ') : '检查规则、初始纸带和空白符号后可查看字母表。';
   }
-  if (follow) center = 0;
+  if (follow) { center = 0; centerY = 0; }
   $('step-converted').hidden = !(machine?.conversion && hasProcessMapping(machine));
   $('step').textContent = machine?.conversion ? '底层单步' : '单步';
   render();
@@ -113,6 +116,7 @@ const bfCommands = [
 const pCommands = [
   ['λ', '改写并左移', '当前格加一回绕，再左移'], ['R', '向右移动', '可越过 0 号格，按需扩展纸带'], ['(', '进入循环', '当前格为 0 则跳过'], [')', '继续或退出', '当前格非 0 则重复'], [',', '输入扩展', '询问并写入当前格']
 ];
+const bf2dCommands = [...bfCommands.slice(0, 2), ['^', '向上移动', 'y 减一；英文键盘 Shift+6'], ['v', '向下移动', 'y 加一；小写英文字母 v'], ...bfCommands.slice(2)];
 const tmCommands = [
   ['L', '左移', '写入后向左移动一格'], ['R', '右移', '写入后向右移动一格'],
   ['N', '停在原格', '只写入并切换状态'], ['空白', '默认纸带符号', '未写入的格读取所设空白符号']
@@ -130,6 +134,7 @@ function applyProject(value) {
   if ([...target.options].some(option => option.value === previousTarget)) target.value = previousTarget;
   $('source').value = value.source; $('input').value = value.input; $('initial-tape').value = value.initialTape;
   $('initial-tape-start').value = value.initialTapeStart ?? '';
+  $('initial-tape-row').value = value.initialTapeRow ?? 0;
   $('input-mode').value = value.inputMode; $('symbols').value = value.symbols ?? 2;
   $('cell-bits').value = String(value.cellBits ?? 8);
   $('signed-cells').checked = value.signedCells ?? false;
@@ -140,7 +145,17 @@ function applyProject(value) {
   $('speed').setAttribute('aria-invalid', 'false');
   $('speed-hint').textContent = '填写每秒步数，按 Enter 或移开焦点生效。';
   $('input-policy').value = value.inputPolicy ?? 'ask';
-  const isP = language === 'pdouble', isTm = language === 'tm';
+  const isP = language === 'pdouble', isTm = language === 'tm', is2d = language === 'bf2d';
+  centerY = 0; drag = null; tapeCells.clear(); stopTapeAnimation();
+  $('bf2d-help').hidden = !is2d;
+  $('bf2d-conversion-note').hidden = !is2d;
+  $('project-encoding').hidden = is2d;
+  $('initial-tape-row-label').hidden = !is2d;
+  $('tape-title').lastChild.textContent = is2d ? '二维网格观察窗' : '纸带观察窗';
+  $('tape-viewport').classList.toggle('plane-viewport', is2d);
+  $('tape').classList.toggle('plane', is2d);
+  $('tape-viewport').setAttribute('aria-label', is2d ? '二维网格，可拖动或用四个方向键平移' : '纸带窗口，可按住左键拖动或用左右方向键平移');
+  $('tape-drag-hint').textContent = is2d ? '拖动网格 · 四个方向键平移' : '按住左键拖动 · 触屏左右滑动';
   if (isTm) applyTmStates(value.tmStates);
   $('tm-blank').value = value.blankSymbol ?? '0';
   $('tm-blank-label').hidden = !isTm;
@@ -148,30 +163,30 @@ function applyProject(value) {
   $('cell-range').hidden = isTm;
   document.querySelectorAll('[data-language]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.language === language)));
   $('language-summary').textContent = isP ? 'λ · R · ( ) · 双向纸带扩展 · 输入扩展 ,' : '8 位单元 · 双向无限纸带';
-  $('file-name').textContent = isTm ? 'program.tm' : isP ? 'program.pdouble' : 'program.b';
+  $('file-name').textContent = isTm ? 'program.tm' : isP ? 'program.pdouble' : is2d ? 'program.bf2d' : 'program.b';
   $('insert-lambda').hidden = !isP; $('symbols-label').hidden = !isP;
-  $('cell-bits-label').hidden = language !== 'bf';
-  $('signed-cells-label').hidden = language !== 'bf';
+  $('cell-bits-label').hidden = !isBf();
+  $('signed-cells-label').hidden = !isBf();
   $('function-controls').hidden = isTm;
   $('function-help').hidden = isTm;
   $('tm-help').hidden = !isTm;
   $('tm-settings').hidden = !isTm;
-  $('editor-hint').textContent = isTm ? '每行一条规则，字段可用空格或逗号分隔。行首或规则写完后的 # 开始注释。' : isP ? '使用 λ R ( )；输入扩展为 ,；可点上方插入 λ。' : '仅执行 > < + - . , [ ]，其余字符忽略。';
+  $('editor-hint').textContent = isTm ? '每行一条规则，字段可用空格或逗号分隔。行首或规则写完后的 # 开始注释。' : isP ? '使用 λ R ( )；输入扩展为 ,；可点上方插入 λ。' : is2d ? '执行 > < ^ v + - . , [ ]；^ 上、v 下，v 为小写英文字母。' : '仅执行 > < + - . , [ ]，其余字符忽略。';
   $('initial-tape').placeholder = isTm ? '例如 红蓝, A01 🔴🔵' : '例如 1 0 1 或 1,0,1';
-  $('tape-direction').textContent = '← 向两侧按需延伸 →';
-  $('bf-io').hidden = language !== 'bf'; $('pdouble-result').hidden = language === 'bf';
+  $('tape-direction').textContent = is2d ? 'x 向右增加 · y 向下增加 · 四向延伸' : '← 向两侧按需延伸 →';
+  $('bf-io').hidden = !isBf(); $('pdouble-result').hidden = isBf();
   $('pdouble-result-note').hidden = !isP;
   $('tape-result-intro').textContent = isTm ? '输出留在纸带上。' : 'P′′ 的计算结果留在纸带上。';
   $('tape-result').setAttribute('aria-label', isTm ? '非空白纸带格' : '非零纸带格');
   $('input-policy-row').hidden = isTm; $('io-progress').hidden = isTm;
   $('tm-state-row').hidden = !isTm;
-  $('io-name').textContent = language === 'bf' ? '输入与输出' : '纸带结果';
+  $('io-name').textContent = isBf() ? '输入与输出' : '纸带结果';
   $('instruction-heading').textContent = isTm ? '转移规则 · 蓝色标记下一条' : '展开后的代码 · 蓝色标记执行位置';
   $('instruction').setAttribute('aria-label', isTm ? '完整转移规则，蓝色标记下一条' : '展开后的完整代码，蓝色标记下一条执行指令');
-  $('reference-subtitle').textContent = isTm ? '每步读取、改写、移动并切换状态。' : isP ? '四个符号，组合出计算。' : '八个符号，完成整个程序。';
+  $('reference-subtitle').textContent = isTm ? '每步读取、改写、移动并切换状态。' : isP ? '四个符号，组合出计算。' : is2d ? 'BF 八条指令，加上 ^ 和 v。' : '八个符号，完成整个程序。';
   $('example').replaceChildren(new Option('选择一个示例…', ''), ...EXAMPLES[language].map((example, index) => new Option(example.name, String(index))));
   $('example-note').textContent = '选择示例会替换本语言的代码与初始数据；可先导出保存。';
-  $('commands').replaceChildren(...(isTm ? tmCommands : isP ? pCommands : bfCommands).map(([op, title, detail]) => {
+  $('commands').replaceChildren(...(isTm ? tmCommands : isP ? pCommands : is2d ? bf2dCommands : bfCommands).map(([op, title, detail]) => {
     const div = document.createElement('div'); div.className = 'command';
     const dt = document.createElement('dt'); dt.textContent = op;
     const dd = document.createElement('dd'), b = document.createElement('b'); b.textContent = title;
@@ -190,6 +205,7 @@ function statusText() {
 }
 function stopTapeAnimation() { cancelAnimationFrame(tapeFrame); tapeFrame = 0; tapeTime = 0; }
 function drawTape() {
+  if (language === 'bf2d') { drawPlane(); return; }
   const pointer = machine?.pointer ?? 0;
   const blank = machine?.blankSymbol ?? 0;
   const track = $('tape'), viewport = $('tape-viewport');
@@ -224,6 +240,38 @@ function drawTape() {
   $('tape-range').textContent = `${Math.floor(viewCenter - 4)} … ${Math.ceil(viewCenter + 4)}`;
   $('follow').setAttribute('aria-pressed', String(follow));
 }
+function drawPlane() {
+  const track = $('tape'), edge = Number.MAX_SAFE_INTEGER;
+  const xCenter = Math.max(-edge + 3, Math.min(edge - 3, Math.round(center)));
+  const yCenter = Math.max(-edge + 2, Math.min(edge - 2, Math.round(centerY)));
+  const nodes = [], next = new Map();
+  for (let row = -2; row <= 2; row++) for (let col = -3; col <= 3; col++) {
+    const x = xCenter + col, y = yCenter + row, key = `${x},${y}`;
+    const value = machine ? machine.display(machine.read(x, y)) : 0;
+    const current = x === (machine?.pointer ?? 0) && y === (machine?.pointerY ?? 0);
+    let cell = tapeCells.get(key);
+    if (!cell) {
+      cell = document.createElement('div');
+      const valueNode = document.createElement('span'); valueNode.className = 'value';
+      const digits = document.createElement('span'); digits.className = 'cell-digits'; valueNode.append(digits);
+      cell.append(valueNode, document.createElement('small'));
+    }
+    cell.dataset.x = x; cell.dataset.y = y;
+    cell.className = `cell${current ? ' current' : ''}${value !== 0 ? ' nonzero' : ''}${x === 0 && y === 0 ? ' origin' : ''}`;
+    cell.firstElementChild.className = `value${String(value).length > 3 ? ' large-number' : ''}`;
+    cell.querySelector('.cell-digits').textContent = value;
+    cell.lastElementChild.textContent = `${x},${y}`;
+    cell.setAttribute('aria-label', `坐标 (${x},${y})：${value}${current ? '，当前指针' : ''}`);
+    nodes.push(cell); next.set(key, cell);
+  }
+  track.replaceChildren(...nodes); tapeCells = next;
+  track.style.gridTemplateColumns = 'repeat(7, minmax(0, 1fr))';
+  track.style.width = '100%'; track.style.transform = 'none';
+  $('tape-range').textContent = `x ${xCenter - 3}…${xCenter + 3} · y ${yCenter - 2}…${yCenter + 2}`;
+  $('tape-viewport').dataset.viewCenter = String(xCenter);
+  $('tape-viewport').dataset.viewRow = String(yCenter);
+  $('follow').setAttribute('aria-pressed', String(follow));
+}
 function animateTape(time) {
   const elapsed = tapeTime ? Math.min(64, time - tapeTime) : 16;
   tapeTime = time;
@@ -234,6 +282,11 @@ function animateTape(time) {
   drawTape(); tapeFrame = requestAnimationFrame(animateTape);
 }
 function renderTape({ smooth = false } = {}) {
+  if (language === 'bf2d') {
+    stopTapeAnimation();
+    if (follow && !drag) { center = machine?.pointer ?? 0; centerY = machine?.pointerY ?? 0; }
+    viewCenter = center; drawPlane(); return;
+  }
   if (drag && !drag.active) center = drag.center;
   else if (follow) center = machine?.pointer ?? 0;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -316,7 +369,7 @@ function renderInstruction() {
   if (machine.done) {
     $('instruction-help').textContent = '所有指令已执行。可查看结果，或点“重置”重新运行。'; return;
   }
-  const entry = (language === 'bf' ? bfCommands : pCommands).find(item => item[0] === program.ops[pc]);
+  const entry = (language === 'bf2d' ? bf2dCommands : isBf() ? bfCommands : pCommands).find(item => item[0] === program.ops[pc]);
   $('instruction-help').textContent = machine.error || `${program.ops[pc]}  ${entry[1]} · ${entry[2]}`;
 }
 function renderOutput() {
@@ -334,7 +387,7 @@ function renderOutput() {
   }
   const remaining = Math.max(0, (machine?.input.length ?? 0) - (machine?.inputAt ?? 0));
   $('io-progress').textContent = `已读取 ${machine?.inputAt ?? 0} 个数值，队列剩余 ${remaining} 个。${$('input-policy').value === 'ask' ? (machine?.inputEnded ? '已结束输入，之后读入 0。' : '队列用完时暂停询问。') : '预先输入耗尽后读入 0。'}`;
-  if (language !== 'bf') {
+  if (!isBf()) {
     const count = machine?.cells.size ?? 0;
     const cells = [];
     // A growing TM tape can exceed the original storage limit. Avoid sorting all of it for a preview.
@@ -361,11 +414,12 @@ function renderOutput() {
 }
 function render() {
   const start = $('initial-tape-start').value.trim();
-  const positionHint = start !== '' ? `第一项放在 ${start} 号格，后续项按编号递增。` : language === 'tm' ? '默认第一项放在 0 号格。' : '默认最后一项放在 0 号格。';
-  $('initial-tape-hint').textContent = `用空格或逗号分隔${language === 'tm' ? '符号' : '数字'}，可以混用。${positionHint}读写头从 0 号格出发。`;
+  const is2d = language === 'bf2d';
+  const positionHint = start !== '' ? `第一项放在 ${start} 号格，后续项按编号递增。` : language === 'tm' || is2d ? '默认第一项放在 0 号格。' : '默认最后一项放在 0 号格。';
+  $('initial-tape-hint').textContent = is2d ? `数字用空格或逗号分隔。从 x=${start || 0}、y=${$('initial-tape-row').value || 0} 开始向右填入，读写头从 (0,0) 出发。` : `用空格或逗号分隔${language === 'tm' ? '符号' : '数字'}，可以混用。${positionHint}读写头从 0 号格出发。`;
   const bits = Number($('cell-bits').value), symbols = Number($('symbols').value);
   const isTm = language === 'tm';
-  const signed = language === 'bf' && $('signed-cells').checked;
+  const signed = isBf() && $('signed-cells').checked;
   let inputMaximum = null, inputMinimum;
   if (!isTm) {
     try {
@@ -375,9 +429,9 @@ function render() {
     } catch { /* Invalid numeric settings are reported by the machine. */ }
   }
   const rangeText = inputMaximum === null ? '请检查单元设置' : `${inputMinimum}～${inputMaximum}`;
-  $('language-summary').textContent = isTm ? '确定性状态转移 · 双向无限纸带' : language === 'bf' ? `${bits} 位${signed ? '有符号' : '无符号'}单元 · 双向无限纸带` : 'λ · R · ( ) · 双向纸带扩展 · 输入扩展 ,';
+  $('language-summary').textContent = isTm ? '确定性状态转移 · 双向无限纸带' : isBf() ? `${bits} 位${signed ? '有符号' : '无符号'}单元 · ${is2d ? '二维网格 · ^ 上 / v 下' : '双向无限纸带'}` : 'λ · R · ( ) · 双向纸带扩展 · 输入扩展 ,';
   $('cell-range').textContent = inputMaximum === null ? rangeText : `有效范围：${rangeText}`;
-  $('model-note').textContent = isTm ? `TM 的空白符号为 ${machine?.blankSymbol ?? '—'}。` : language === 'bf' ? `BF：${bits} 位回绕，十进制输出完整值，文本/HEX 取低 8 位。` : 'P′′：有限字母表，0 表示空白；双向纸带为本实验扩展。';
+  $('model-note').textContent = isTm ? `TM 的空白符号为 ${machine?.blankSymbol ?? '—'}。` : isBf() ? `${is2d ? 'BF 2D：四向网格，^ 上、v 下；' : 'BF：'}${bits} 位回绕，十进制输出完整值，文本/HEX 取低 8 位。` : 'P′′：有限字母表，0 表示空白；双向纸带为本实验扩展。';
   const inputHints = {
     text: ['在这里输入程序要读取的内容…', '文字会转换成 UTF-8 字节，例如数字 3 会读成字符编码 51。'],
     hex: ['例如 48 69 0A', '每项为两位十六进制字节，用空格或换行分隔。'],
@@ -387,7 +441,7 @@ function render() {
   $('input').placeholder = hint[0]; $('input-format-hint').textContent = hint[1];
   const asking = $('input-policy').value === 'ask';
   $('preset-input').hidden = isTm || asking; $('ask-input-note').hidden = isTm || !asking;
-  $('ask-input-note').textContent = `执行到 , 时询问 ${language === 'bf' ? 'BF' : 'P′′'} 输入，多个十进制数字用逗号分隔。${inputMaximum === null ? '请检查单元设置。' : `有效范围：${rangeText}。`}`;
+  $('ask-input-note').textContent = `执行到 , 时询问 ${is2d ? 'BF 2D' : isBf() ? 'BF' : 'P′′'} 输入，多个十进制数字用逗号分隔。${inputMaximum === null ? '请检查单元设置。' : `有效范围：${rangeText}。`}`;
   if (machine?.error) state = 'error';
   else if (machine?.waitingForInput) state = 'waiting';
   else if (machine?.done && (isTm || machine.program.ops.length)) state = 'done';
@@ -395,7 +449,8 @@ function render() {
   $('status').dataset.state = state;
   $('tm-state').textContent = machine?.tmState ?? ($('tm-start').value.trim() || '—');
   const displayedValue = machine ? machine.display(machine.value) : 0;
-  $('pointer').textContent = machine?.pointer ?? 0; $('cell-value').textContent = displayedValue;
+  $('pointer').textContent = is2d ? `(${machine?.pointer ?? 0},${machine?.pointerY ?? 0})` : machine?.pointer ?? 0; $('cell-value').textContent = displayedValue;
+  $('pointer').classList.toggle('large-number', $('pointer').textContent.length > 9);
   $('cell-value').classList.toggle('large-number', String(displayedValue).length > 6);
   const displayedSteps = (machine?.steps ?? 0).toLocaleString();
   $('steps').replaceChildren(document.createTextNode(displayedSteps), Object.assign(document.createElement('small'), { textContent: ' 步' }));
@@ -477,7 +532,7 @@ function renderInputRequest() {
 }
 function requestInput(resume) {
   pause(); resumeAfterInput = resume; state = 'waiting';
-  $('input-dialog-title').textContent = `${language === 'bf' ? 'BF' : 'P′′'} 等待输入`;
+  $('input-dialog-title').textContent = `${language === 'bf2d' ? 'BF 2D' : isBf() ? 'BF' : 'P′′'} 等待输入`;
   renderInputRequest();
   $('input-request').value = '';
   $('input-error').textContent = '';
@@ -531,10 +586,10 @@ $('step-converted').addEventListener('click', async () => {
   finally { if (logicalStepController === controller) { logicalStepBusy = false; render(); } }
 });
 $('reset').addEventListener('click', () => { message(); createMachine(true); });
-for (const id of ['source', 'input', 'initial-tape', 'initial-tape-start', 'symbols', 'tm-blank', 'cell-bits', 'signed-cells', 'functions-enabled', 'input-mode', 'input-policy']) $(id).addEventListener(['input-mode', 'input-policy', 'cell-bits', 'signed-cells', 'functions-enabled'].includes(id) ? 'change' : 'input', () => { message(); createMachine(); persist(); });
+for (const id of ['source', 'input', 'initial-tape', 'initial-tape-start', 'initial-tape-row', 'symbols', 'tm-blank', 'cell-bits', 'signed-cells', 'functions-enabled', 'input-mode', 'input-policy']) $(id).addEventListener(['input-mode', 'input-policy', 'cell-bits', 'signed-cells', 'functions-enabled'].includes(id) ? 'change' : 'input', () => { message(); createMachine(); persist(); });
 $('show-initial-tape').addEventListener('click', () => {
   if (!machine) { message('请先检查初始纸带与输入起始格。', true); return; }
-  follow = false; center = machine.initialTapeStart; renderTape({ smooth: true });
+  follow = false; center = machine.initialTapeStart; centerY = machine.initialTapeRow; renderTape({ smooth: true });
 });
 $('tm-settings').addEventListener('input', () => { message(); createMachine(); persist(); });
 document.querySelectorAll('[data-language]').forEach(button => button.addEventListener('click', () => {
@@ -546,6 +601,7 @@ $('example').addEventListener('change', () => {
   const example = EXAMPLES[language][Number($('example').value)];
   $('source').value = example.source; $('input').value = example.input; $('initial-tape').value = example.initialTape;
   $('initial-tape-start').value = example.initialTapeStart ?? '';
+  $('initial-tape-row').value = example.initialTapeRow ?? 0;
   $('input-mode').value = example.inputMode ?? 'text';
   $('symbols').value = example.symbols ?? 2;
   $('cell-bits').value = String(example.cellBits ?? 8);
@@ -570,7 +626,7 @@ $('insert-lambda').addEventListener('click', () => {
   editor.setRangeText('λ', editor.selectionStart, editor.selectionEnd, 'end'); editor.focus(); editor.dispatchEvent(new Event('input', { bubbles: true }));
 });
 $('insert-function').addEventListener('click', () => {
-  const template = language === 'bf' ? 'fn add3 { +++ }\n@add3\n' : 'fn inc { λR }\n@inc\n';
+  const template = isBf() ? 'fn add3 { +++ }\n@add3\n' : 'fn inc { λR }\n@inc\n';
   const editor = $('source');
   const separator = editor.selectionStart && editor.value[editor.selectionStart - 1] !== '\n' ? '\n' : '';
   if (editor.value.length - (editor.selectionEnd - editor.selectionStart) + separator.length + template.length > LIMITS.source) { message('代码最多 1,000,000 个字符。', true); return; }
@@ -582,7 +638,7 @@ $('convert-native').addEventListener('click', () => {
     const code = nativeCode($('source').value, language, { functionsEnabled: $('functions-enabled').checked });
     pause(); render(); convertedCode = code;
     $('native-source').value = code;
-    $('native-note').textContent = `已转换为 ${language === 'bf' ? 'BF 八条原始指令' : 'P′′ 四个原始符号'}，共 ${code.length.toLocaleString()} 条指令。位宽、初始纸带和输入设置保持相同即可得到相同结果。`;
+    $('native-note').textContent = `已转换为 ${language === 'bf2d' ? '二维 BF 十条指令' : isBf() ? 'BF 八条原始指令' : 'P′′ 四个原始符号'}，共 ${code.length.toLocaleString()} 条指令。位宽、初始纸带和输入设置保持相同即可得到相同结果。`;
     $('native-panel').hidden = false; message();
   } catch (error) {
     convertedCode = null; $('native-panel').hidden = true; message(error.message, true);
@@ -730,17 +786,19 @@ tapeViewport.addEventListener('pointerdown', event => {
   const cell = $('tape').firstElementChild;
   if (!cell) return;
   const gap = Number.parseFloat(getComputedStyle($('tape')).columnGap) || 0;
-  drag = { pointerId: event.pointerId, x: event.clientX, center: viewCenter, pitch: cell.getBoundingClientRect().width + gap, active: false };
+  const rowGap = Number.parseFloat(getComputedStyle($('tape')).rowGap) || 0;
+  drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, center: viewCenter, centerY, pitch: cell.getBoundingClientRect().width + gap, rowPitch: cell.getBoundingClientRect().height + rowGap, active: false };
   center = viewCenter; stopTapeAnimation();
   tapeViewport.setPointerCapture(event.pointerId);
 });
 tapeViewport.addEventListener('pointermove', event => {
   if (!drag || event.pointerId !== drag.pointerId) return;
-  const dx = event.clientX - drag.x;
-  if (!drag.active && Math.abs(dx) < 2) return;
+  const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+  if (!drag.active && Math.abs(dx) < 2 && (language !== 'bf2d' || Math.abs(dy) < 2)) return;
   drag.active = true; follow = false;
   tapeViewport.classList.add('dragging');
   center = Math.max(-Number.MAX_SAFE_INTEGER + 8, Math.min(Number.MAX_SAFE_INTEGER - 8, drag.center - dx / drag.pitch));
+  if (language === 'bf2d') centerY = Math.max(-Number.MAX_SAFE_INTEGER + 8, Math.min(Number.MAX_SAFE_INTEGER - 8, drag.centerY - dy / drag.rowPitch));
   renderTape();
 });
 function endTapeDrag(event) {
@@ -751,8 +809,12 @@ function endTapeDrag(event) {
 }
 for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) tapeViewport.addEventListener(event, endTapeDrag);
 tapeViewport.addEventListener('keydown', event => {
-  if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
-  event.preventDefault(); follow = false; center += event.key === 'ArrowLeft' ? -1 : 1;
+  const vertical = language === 'bf2d' && ['ArrowUp', 'ArrowDown'].includes(event.key);
+  if (!vertical && !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+  event.preventDefault(); follow = false;
+  const edge = Number.MAX_SAFE_INTEGER - 8;
+  if (vertical) centerY = Math.max(-edge, Math.min(edge, centerY + (event.key === 'ArrowUp' ? -1 : 1)));
+  else center = Math.max(-edge, Math.min(edge, center + (event.key === 'ArrowLeft' ? -1 : 1)));
   renderTape({ smooth: true });
 });
 $('follow').addEventListener('click', () => {
