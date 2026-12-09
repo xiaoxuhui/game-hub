@@ -1,5 +1,5 @@
 'use strict';
-const MANIFEST_SHA='3c5984e5c97859f8c37c6e93873d94d42bf170a2c4651689f818b3bcc69609aa',WORKER_SHA='7f6312d4f32e65cc9de0cb349458a95d77bcb967355ec66fbbf2270280cbdcd2',PREFIX='game-hub-offline-v1-',CACHE=PREFIX+MANIFEST_SHA+'-'+WORKER_SHA;
+const MANIFEST_SHA='1e2685c1a57d5a0d4bcb38b2dc42bb6d195650c1ea3871f3547f931d17e39ecc',WORKER_SHA='7f6312d4f32e65cc9de0cb349458a95d77bcb967355ec66fbbf2270280cbdcd2',PREFIX='game-hub-offline-v1-',CACHE=PREFIX+MANIFEST_SHA+'-'+WORKER_SHA;
 const base=new URL(self.registration.scope),manifestUrl=new URL('offline-manifest.json',base).href,markerUrl=new URL('__offline_ready__',base).href;
 const hex=buffer=>Array.from(new Uint8Array(buffer),x=>x.toString(16).padStart(2,'0')).join('');
 async function sha(buffer){return hex(await crypto.subtle.digest('SHA-256',buffer));}
