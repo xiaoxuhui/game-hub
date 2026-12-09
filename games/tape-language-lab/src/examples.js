@@ -13,6 +13,13 @@ export const EXAMPLES = {
     { name: '16 位单元回绕', description: '从 0 减一得到 65535，输出后再加一回到 0。十进制输出 65535 0；文本和 HEX 只取每个数的低 8 位。', source: '-.+.', input: '', initialTape: '', cellBits: 16, outputMode: 'decimal' },
     { name: '有符号数：跨过零点', description: '开启 8 位有符号数，从 −2 连续加一。十进制输出 −2 −1 0 1，观察数值跨过零点。', source: '.+.+.+.', input: '', initialTape: '-2', signedCells: true, outputMode: 'decimal' }
   ],
+  bf2d: [
+    { name: '四个方向走一圈', description: '用 >、v、<、^ 绕一个方块：四格依次写入 1、2、3、4，最后回到 (0,0)。^ 上移，v 下移，均可直接用键盘输入。', source: '+>++v+++<++++^', input: '', initialTape: '' },
+    { name: '把 3 搬到下方', description: '每轮把 (0,0) 减 1、(0,1) 加 1，再回到上格判断循环。最后向下移动并输出 3。', source: '+++[-v+^]v.', input: '', initialTape: '', outputMode: 'decimal' },
+    { name: '四行读入再输出', description: '把 A、B、C、D 读入同一列的四行，再回到顶端向下逐行输出 ABCD。', source: ',v,v,v,^^^.v.v.v.', input: 'ABCD', inputMode: 'text', inputPolicy: 'preset', initialTape: '' },
+    { name: '上方和左方也能写', description: '从原点向上、左、下、右走一圈，在负坐标区域写入数值；网格可向四个方向扩展。', source: '^+<++v+++>++++', input: '', initialTape: '' },
+    { name: '函数画两列', description: 'column 在当前行写 1、下方写 2，再回到原行。横移后再调用一次，得到两行两列。', source: 'fn column { +v++^ }\n@column > @column', input: '', initialTape: '', functionsEnabled: true }
+  ],
   pdouble: [
     { name: '认识 λ 和 R', description: 'λ 先将当前符号加 1，再左移；R 右移。观察两条指令如何配合。', source: 'λRλRλR', input: '', initialTape: '', symbols: 4 },
     { name: '清除连续的 1', description: '二元字母表下，λ 把 1 变成 0 并左移；遇到空白 0 时退出循环。', source: '(λ)', input: '', initialTape: '1 1 1 1', symbols: 2 },
