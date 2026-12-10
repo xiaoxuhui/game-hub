@@ -1,4 +1,4 @@
-import { CUBE_FACES,CUBE_COLORS,cubeIsSolved } from './cube.js?v=20261211-observe';
+import { CUBE_FACES,CUBE_COLORS,cubeIsSolved } from './cube.js?v=20261211-levels';
 
 export function mountObservation(root,getState,actions) {
   const make=(tag,text,className)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(className)node.className=className;return node;};
