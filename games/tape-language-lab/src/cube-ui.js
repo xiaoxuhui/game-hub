@@ -1,10 +1,11 @@
-import { CUBE_COLORS, CUBE_FACES, solvedCube, parseCubeMoves, compileCubeProgram, cubeMove, cubeHistory, inverseCubeMoves, cubeIsSolved, scrambleCubeMoves, validateCubeDraft } from './cube.js?v=20261211-observe';
+import { CUBE_COLORS, CUBE_FACES, solvedCube, parseCubeMoves, compileCubeProgram, cubeMove, cubeHistory, inverseCubeMoves, cubeIsSolved, scrambleCubeMoves, validateCubeDraft } from './cube.js?v=20261211-levels';
 
 export function mountCubeLab(root, {onChange=()=>{}}={}) {
   const $ = id => root.querySelector(`#${id}`), storage = 'tape-language-lab.cube.v1';
   const faceNames = { U: '上', D: '下', L: '左', R: '右', F: '前', B: '后' };
   let order=4,start='solved',scramble=[],moves=[],frames=[solvedCube(order)],cursor=0,timer=null,invalid=false;
   let program={moves:[],contexts:[],functions:[],definitionsSource:''};
+  let challenge=false;
   const tiles = [];
   const make = (tag, text, className) => {
     const node = document.createElement(tag); if (text !== undefined) node.textContent = text;
@@ -46,6 +47,7 @@ export function mountCubeLab(root, {onChange=()=>{}}={}) {
     return { format:'cube-net-lab',version:2,order,start,scramble:scramble.join(' '),moves:$('cube-moves').value,showNumbers:$('cube-numbers').checked,speed:Number($('cube-speed').value),cursor };
   }
   function save() {
+    if(challenge){$('cube-save').textContent='关卡练习中；自由实验保持不变';return;}
     if (invalid) { $('cube-save').textContent = '输入有误，未覆盖已保存实验'; return; }
     try { localStorage.setItem(storage,JSON.stringify(data())); $('cube-save').textContent = '实验已自动保存在本机'; }
     catch { $('cube-save').textContent = '自动保存不可用，可导出实验'; }
@@ -163,5 +165,6 @@ export function mountCubeLab(root, {onChange=()=>{}}={}) {
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
   try{const saved=JSON.parse(localStorage.getItem(storage)||'null');if(saved)applyDraft(saved);else prepare();}
   catch{prepare();$('cube-save').textContent='旧实验无法读取，已从复原状态开始。';}
-  return {pause,rotate:rotateWhole,snapshot:()=>({order,start,moves,cursor,program,state:frames[cursor],previous:frames[Math.max(0,cursor-1)],playing:timer!==null,invalid})};
+  function restoreDraft(value){const previous=challenge;challenge=true;try{try{applyDraft(value);}catch{applyDraft({...value,moves:'',cursor:0});$('cube-moves').value=value.moves;prepare();}}finally{challenge=previous;}save();}
+  return {pause,rotate:rotateWhole,loadDraft:applyDraft,draft:data,setChallenge:value=>{challenge=value;},restoreDraft,snapshot:()=>({order,start,moves,cursor,program,state:frames[cursor],previous:frames[Math.max(0,cursor-1)],playing:timer!==null,invalid})};
 }

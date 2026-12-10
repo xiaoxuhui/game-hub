@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "baseline": "393aab0e18a22c526f03cba1c306430307c7c363",
+  "baseline": "17d6648fa30f49452306a7ba1ea1163d69c50f6a",
   "files": [
     {
       "path": ".nojekyll",
@@ -1329,8 +1329,8 @@
     },
     {
       "path": "games/tape-language-lab/index.html",
-      "bytes": 28951,
-      "sha256": "b53ae8b650706215db4a14b71ac3151e63d459b58ac6ba8cffca9b5a18d332e1"
+      "bytes": 29185,
+      "sha256": "715bb091456b4cc5e6635df8990629e45bbf356d0f210c1d2b0dcba6ed751279"
     },
     {
       "path": "games/tape-language-lab/LICENSE",
@@ -1339,8 +1339,8 @@
     },
     {
       "path": "games/tape-language-lab/src/app.js",
-      "bytes": 60937,
-      "sha256": "364ce534643b074d78e22f72d7998428c58541b1518cff8116cc6daedb511c53"
+      "bytes": 64352,
+      "sha256": "eeb43d74d163ee04074d1ac1ce0a3b76bcc73cab56b5a08cfe55fc13fb4fb66f"
     },
     {
       "path": "games/tape-language-lab/src/examples.js",
@@ -1354,8 +1354,8 @@
     },
     {
       "path": "games/tape-language-lab/style.css",
-      "bytes": 35122,
-      "sha256": "b9ab2503ddf87b38de6fe86cb8eb4f0ad95ec9a1020450106ba18517619dccff"
+      "bytes": 37426,
+      "sha256": "55974edb4653b038b19b1a3d75ac608205de7827e80925a53f8100224b8bf4d6"
     },
     {
       "path": "games/territory-conquest/app.js",
@@ -1829,13 +1829,23 @@
     },
     {
       "path": "games/tape-language-lab/src/cube-ui.js",
-      "bytes": 12271,
-      "sha256": "3b2613bfbfed35b825a8d2923479d6b87842f8c16680f5282b676cc55685dbe5"
+      "bytes": 12704,
+      "sha256": "d0a15b7e7d9124a15c3875c3867c19bcad7a78d59ac273e91329eadfe89f5ae6"
     },
     {
       "path": "games/tape-language-lab/src/observation.js",
-      "bytes": 15625,
-      "sha256": "87e8a86b05bf178c05a60da4b8b04665e98bc8aebf0e540e62d91dfcfb207b1b"
+      "bytes": 15624,
+      "sha256": "741587d603da931fa740b2508ed7be874449feda92ef6d5973b1107e6ff06267"
+    },
+    {
+      "path": "games/tape-language-lab/src/levels.js",
+      "bytes": 8926,
+      "sha256": "a04b05a93f089c5705f0f2845130e5055565dff0550e003676e11d01576b0668"
+    },
+    {
+      "path": "games/tape-language-lab/src/levels-ui.js",
+      "bytes": 8884,
+      "sha256": "b3bc7c80ca80fe1f4c4c214a21a8beae0613bdb0ee556fda586191ee1b9a2478"
     }
   ]
 }

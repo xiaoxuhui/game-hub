@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#f5f7fb">
   <title>编程语言实验 · 纸带上的小宇宙</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=20261211-observe">
-  <script type="module" src="src/app.js?v=20261211-observe"></script>
+  <link rel="stylesheet" href="style.css?v=20261211-levels">
+  <script type="module" src="src/app.js?v=20261211-levels"></script>
 </head>
 <body>
   <main class="shell">
@@ -19,7 +19,9 @@
       <div><p class="eyebrow">几条指令，无限种可能。</p><h1>看看程序，如何一步步发生<span>。</span></h1><p>用纸带、二维网格或魔方展开图，观察一条条指令如何改变状态。</p></div>
       <span class="scope-label"><span aria-hidden="true">↔</span> 从指令观察变化</span>
     </section>
-    <div class="language-bar"><div class="language-tabs" role="group" aria-label="选择实验"><button id="lang-bf" data-language="bf" aria-pressed="true">BF</button><button id="lang-bf2d" data-language="bf2d" aria-pressed="false">BF 2D <small>二维</small></button><button id="lang-pdouble" data-language="pdouble" aria-pressed="false">P′′ <small>P double prime</small></button><button id="lang-tm" data-language="tm" aria-pressed="false">TM <small>图灵机</small></button><button id="lang-cube" aria-pressed="false">高阶魔方</button></div><button id="observation-toggle" type="button" aria-pressed="false">进入观察模式</button><p id="language-summary">8 位单元 · 双向无限纸带</p></div>
+    <div class="language-bar"><div class="language-tabs" role="group" aria-label="选择实验"><button id="lang-bf" data-language="bf" aria-pressed="true">BF</button><button id="lang-bf2d" data-language="bf2d" aria-pressed="false">BF 2D <small>二维</small></button><button id="lang-pdouble" data-language="pdouble" aria-pressed="false">P′′ <small>P double prime</small></button><button id="lang-tm" data-language="tm" aria-pressed="false">TM <small>图灵机</small></button><button id="lang-cube" aria-pressed="false">高阶魔方</button></div><button id="levels-toggle" type="button">关卡模式</button><button id="observation-toggle" type="button" aria-pressed="false">进入观察模式</button><p id="language-summary">8 位单元 · 双向无限纸带</p></div>
+    <section id="level-task" class="level-task" hidden aria-label="当前关卡任务"></section>
+    <section id="levels-screen" hidden aria-label="关卡模式"></section>
     <section id="observation-screen" hidden aria-label="观察模式"></section>
     <div class="cell-settings" aria-label="纸带单元范围设置"><label id="cell-bits-label" for="cell-bits">BF 单元大小<select id="cell-bits"><option value="8">8 位</option><option value="16">16 位</option><option value="32">32 位</option></select></label><label id="signed-cells-label"><input id="signed-cells" type="checkbox">有符号数（允许负数）</label><label id="symbols-label" for="symbols" hidden>纸带字母表大小<input id="symbols" type="number" min="2" max="4294967296" step="1" value="2"></label><label id="tm-blank-label" for="tm-blank" hidden>空白符号<input id="tm-blank" type="text" value="0" spellcheck="false" autocapitalize="off" autocomplete="off"></label><span id="cell-range">有效范围：0～255</span><details id="tm-alphabet" hidden><summary id="tm-alphabet-count">字母表</summary><code id="tm-alphabet-symbols"></code></details></div>
     <div id="message" class="message" role="status" aria-live="polite" hidden></div>

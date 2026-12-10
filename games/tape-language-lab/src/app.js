@@ -1,7 +1,9 @@
-import { TapeMachine, LANGUAGES, DEFAULT_TM_STATES, LIMITS, compile, validateProject, cellModulus, valueRange, nativeCode, convertProgram, conversionBinding, executionResult, verifyConversion, processResult, stepConverted, conversionSymbols, conversionTraceFrame, hasProcessMapping } from './machine.js?v=20261211-observe';
-import { EXAMPLES } from './examples.js?v=20261211-observe';
-import { mountCubeLab } from './cube-ui.js?v=20261211-observe';
-import { mountObservation } from './observation.js?v=20261211-observe';
+import { TapeMachine, LANGUAGES, DEFAULT_TM_STATES, LIMITS, compile, validateProject, cellModulus, valueRange, nativeCode, convertProgram, conversionBinding, executionResult, verifyConversion, processResult, stepConverted, conversionSymbols, conversionTraceFrame, hasProcessMapping } from './machine.js?v=20261211-levels';
+import { EXAMPLES } from './examples.js?v=20261211-levels';
+import { mountCubeLab } from './cube-ui.js?v=20261211-levels';
+import { mountObservation } from './observation.js?v=20261211-levels';
+import { mountLevels } from './levels-ui.js?v=20261211-levels';
+import { levelProject,levelCubeDraft } from './levels.js?v=20261211-levels';
 
 const $ = id => document.getElementById(id);
 const STORAGE = 'tape-language-lab.projects.v1';
@@ -30,17 +32,19 @@ let centerY = 0;
 const isBf = () => language === 'bf' || language === 'bf2d';
 let cubeMode = false, cubeLab;
 let observing=false,observer;
+let levels,activeLevel=null,levelCatalog=false;
 function updateViewHash(){
-  try{history.replaceState(null,'',location.pathname+location.search+(observing?`#observe-${cubeMode?'cube':language}`:cubeMode?'#cube':''));}catch{}
+  try{history.replaceState(null,'',location.pathname+location.search+(levelCatalog?'#levels':observing?`#observe-${cubeMode?'cube':language}`:cubeMode?'#cube':''));}catch{}
 }
 function syncView(){
-  document.body.classList.toggle('observing',observing);
-  for(const selector of ['.workspace','.cell-settings','.reference','footer','.file-actions'])document.querySelector(selector).hidden=cubeMode||observing;
-  $('cube-lab').hidden=!cubeMode||observing;$('observation-screen').hidden=!observing;
+  document.body.classList.toggle('observing',observing&&!levelCatalog);
+  for(const selector of ['.workspace','.cell-settings','.reference','footer','.file-actions'])document.querySelector(selector).hidden=cubeMode||observing||levelCatalog;
+  $('cube-lab').hidden=!cubeMode||observing||levelCatalog;$('observation-screen').hidden=!observing||levelCatalog;
+  $('levels-screen').hidden=!levelCatalog;
   $('observation-toggle').textContent=observing?'返回编辑':'进入观察模式';$('observation-toggle').setAttribute('aria-pressed',String(observing));
   observer?.render();
 }
-function setObservation(show){pause();cubeLab?.pause();observing=show;syncView();render();updateViewHash();}
+function setObservation(show){pause();cubeLab?.pause();if(levelCatalog)levels?.closeCatalog();observing=show;syncView();render();updateViewHash();}
 function setCubeMode(show) {
   if (show) { pause(); conversionController?.abort(); logicalStepController?.abort(); render(); } else cubeLab?.pause();
   cubeMode = show;
@@ -85,6 +89,7 @@ function applyTmStates(names = DEFAULT_TM_STATES) {
   for (const role of Object.keys(DEFAULT_TM_STATES)) $(`tm-${role}`).value = names[role];
 }
 function persist() {
+  if(activeLevel){levels?.captureDraft();return;}
   projects[language] = project();
   try {
     const validated = validateProject(projects[language]);
@@ -622,6 +627,7 @@ $('show-initial-tape').addEventListener('click', () => {
 });
 $('tm-settings').addEventListener('input', () => { message(); createMachine(); persist(); });
 document.querySelectorAll('[data-language]').forEach(button => button.addEventListener('click', () => {
+  levels?.beforeModeSwitch(button.dataset.language);
   setCubeMode(false);
   if (language === button.dataset.language) return;
   projects[language] = project(); applyProject(projects[button.dataset.language]); persist();
@@ -887,11 +893,54 @@ if (saveIssue) message(saveIssue, true);
 observer=mountObservation($('observation-screen'),()=>({language,cubeMode,machine,running:running||logicalStepBusy,syntaxError:syntaxError?.message,logical:!!machine?.conversion&&hasProcessMapping(machine),cube:cubeLab?.snapshot()}),{
   close:()=>setObservation(false),run:()=>$(cubeMode?'cube-play':'run').click(),pause:()=>$(cubeMode?'cube-pause':'pause').click(),step:()=>$(cubeMode?'cube-next-step':'step').click(),previous:()=>$('cube-previous').click(),reset:()=>$(cubeMode?'cube-restart':'reset').click(),logical:()=>$('step-converted').click(),rotate:token=>cubeLab.rotate(token)
 });
-cubeLab = mountCubeLab($('cube-lab'),{onChange:()=>observer?.render()});
-$('lang-cube').addEventListener('click',()=>setCubeMode(true));
+cubeLab = mountCubeLab($('cube-lab'),{onChange:()=>{observer?.render();if(activeLevel?.kind==='cube')levels?.captureDraft();}});
+$('lang-cube').addEventListener('click',()=>{levels?.beforeModeSwitch('cube');setCubeMode(true);});
 $('observation-toggle').addEventListener('click',()=>setObservation(!observing));
 const observationRoute=/^#observe-(bf|bf2d|pdouble|tm|cube)$/.exec(initialViewHash);
 if(observationRoute&&observationRoute[1]!=='cube')applyProject(projects[observationRoute[1]]);
 try { if(initialViewHash==='#cube'||observationRoute?.[1]==='cube'||!observationRoute&&localStorage.getItem('tape-language-lab.active-view')==='cube')setCubeMode(true); } catch {}
 if(observationRoute)setObservation(true);
+function lockLevelSettings(locked){
+  for(const id of ['example','input','input-mode','input-policy','cell-bits','symbols','signed-cells','functions-enabled','tm-blank','initial-tape','initial-tape-start','initial-tape-row','import','cube-order','cube-start','cube-scramble','cube-solve-start','cube-replay-scramble','cube-inverse-scramble','cube-example','cube-import'])$(id).disabled=locked;
+  $('tm-settings').querySelectorAll('input').forEach(input=>input.disabled=locked);
+  if(locked)$('project-encoding').hidden=true;
+}
+levels=mountLevels($('levels-screen'),$('level-task'),{
+  kind:()=>cubeMode?'cube':language,source:()=>activeLevel?.kind==='cube'?cubeLab.draft().moves:$('source').value,
+  pause:()=>{pause();cubeLab.pause();render();},
+  backup:()=>{const value={kind:cubeMode?'cube':language,project:project(),cube:cubeLab.draft()};Object.defineProperty(value,'runtime',{value:{machine,state,outputMode,follow,center,centerY}});return value;},
+  start:(item,source)=>{
+    pause();cubeLab.pause();observing=false;cubeLab.setChallenge(item.kind==='cube');
+    if(item.kind==='cube'){setCubeMode(true);cubeLab.loadDraft(levelCubeDraft(item,source));}
+    else{setCubeMode(false);applyProject(levelProject(item,source));}
+    lockLevelSettings(true);syncView();
+  },
+  restore:previous=>{
+    cubeLab.setChallenge(false);lockLevelSettings(false);observing=false;
+    if(previous?.project)applyProject(previous.project);
+    cubeLab.restoreDraft(previous?.cube||cubeLab.draft());
+    if(previous?.runtime){({machine,state,outputMode,follow,center,centerY}=previous.runtime);outputSize=-1;render();}
+    setCubeMode(previous?.kind==='cube');persist();syncView();
+  },
+  result:(report,item)=>{
+    if(item.kind==='cube'){if(report.cubeDraft)cubeLab.loadDraft(report.cubeDraft);}
+    else if(report.firstMachine){pause();machine=report.firstMachine;state=machine.error?'error':machine.done?'done':'paused';outputSize=-1;render();}
+  },
+  onCatalog:show=>{levelCatalog=show;syncView();updateViewHash();},
+  onActive:item=>{activeLevel=item;lockLevelSettings(!!item);$('levels-toggle').textContent=item?'关卡列表':'关卡模式';}
+});
+$('levels-toggle').addEventListener('click',()=>levels.showCatalog());
+levels.restoreSession(observationRoute?.[1]||(initialViewHash==='#cube'?'cube':null));
+if(observationRoute)setObservation(true);
+if(initialViewHash==='#levels')levels.showCatalog();
+window.addEventListener('hashchange',()=>{
+  const route=location.hash,match=/^#observe-(bf|bf2d|pdouble|tm|cube)$/.exec(route);
+  if(route==='#levels'){levels.showCatalog();return;}
+  const kind=match?.[1]||(route==='#cube'?'cube':null);
+  if(!kind)return;
+  levels.beforeModeSwitch(kind);
+  if(kind==='cube')setCubeMode(true);
+  else{setCubeMode(false);if(language!==kind){projects[language]=project();applyProject(projects[kind]);persist();}}
+  setObservation(!!match);
+});
 
