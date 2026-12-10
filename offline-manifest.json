@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "baseline": "e73eaa2b186b51dd8c0ec1af354adcb325cb709d",
+  "baseline": "393aab0e18a22c526f03cba1c306430307c7c363",
   "files": [
     {
       "path": ".nojekyll",
@@ -1329,8 +1329,8 @@
     },
     {
       "path": "games/tape-language-lab/index.html",
-      "bytes": 27219,
-      "sha256": "26d4d37b9b9e9995384d8b9bde20f9870a9a79891156e9dc1e3ed7171a0981e7"
+      "bytes": 28951,
+      "sha256": "b53ae8b650706215db4a14b71ac3151e63d459b58ac6ba8cffca9b5a18d332e1"
     },
     {
       "path": "games/tape-language-lab/LICENSE",
@@ -1339,8 +1339,8 @@
     },
     {
       "path": "games/tape-language-lab/src/app.js",
-      "bytes": 59404,
-      "sha256": "3366de7027fc71aba62e0836dc4b972b795cce531f72aa86202da8d38a162624"
+      "bytes": 60937,
+      "sha256": "364ce534643b074d78e22f72d7998428c58541b1518cff8116cc6daedb511c53"
     },
     {
       "path": "games/tape-language-lab/src/examples.js",
@@ -1354,8 +1354,8 @@
     },
     {
       "path": "games/tape-language-lab/style.css",
-      "bytes": 30317,
-      "sha256": "d0b824c9b3c7660faf3cc9ecfd276e3de6cce79d4fff9b3fc7d7066bb2d15f00"
+      "bytes": 35122,
+      "sha256": "b9ab2503ddf87b38de6fe86cb8eb4f0ad95ec9a1020450106ba18517619dccff"
     },
     {
       "path": "games/territory-conquest/app.js",
@@ -1824,13 +1824,18 @@
     },
     {
       "path": "games/tape-language-lab/src/cube.js",
-      "bytes": 6228,
-      "sha256": "592e6b8e9a8e32905593c289188389317176805f6adadf609bd59b4c404694ad"
+      "bytes": 10631,
+      "sha256": "d224a00aaa802e3f7ba9bf3b152f784f1071fd22e99f5b7392b1da9c2da44629"
     },
     {
       "path": "games/tape-language-lab/src/cube-ui.js",
-      "bytes": 10150,
-      "sha256": "89564d53f48d63338b1cc075737415849394ef4b3d4a5ba77515e0436e901479"
+      "bytes": 12271,
+      "sha256": "3b2613bfbfed35b825a8d2923479d6b87842f8c16680f5282b676cc55685dbe5"
+    },
+    {
+      "path": "games/tape-language-lab/src/observation.js",
+      "bytes": 15625,
+      "sha256": "87e8a86b05bf178c05a60da4b8b04665e98bc8aebf0e540e62d91dfcfb207b1b"
     }
   ]
 }

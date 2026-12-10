@@ -1,9 +1,11 @@
-import { TapeMachine, LANGUAGES, DEFAULT_TM_STATES, LIMITS, compile, validateProject, cellModulus, valueRange, nativeCode, convertProgram, conversionBinding, executionResult, verifyConversion, processResult, stepConverted, conversionSymbols, conversionTraceFrame, hasProcessMapping } from './machine.js?v=20261210-cube';
-import { EXAMPLES } from './examples.js?v=20261210-cube';
-import { mountCubeLab } from './cube-ui.js?v=20261210-cube';
+import { TapeMachine, LANGUAGES, DEFAULT_TM_STATES, LIMITS, compile, validateProject, cellModulus, valueRange, nativeCode, convertProgram, conversionBinding, executionResult, verifyConversion, processResult, stepConverted, conversionSymbols, conversionTraceFrame, hasProcessMapping } from './machine.js?v=20261211-observe';
+import { EXAMPLES } from './examples.js?v=20261211-observe';
+import { mountCubeLab } from './cube-ui.js?v=20261211-observe';
+import { mountObservation } from './observation.js?v=20261211-observe';
 
 const $ = id => document.getElementById(id);
 const STORAGE = 'tape-language-lab.projects.v1';
+const initialViewHash=location.hash;
 const conversionLanguages = { bf: 'BF', pdouble: 'P′′', tm: 'TM' };
 const defaults = language => ({
   format: 'tape-language-lab', version: 1, language, source: EXAMPLES[language][0].source,
@@ -27,23 +29,28 @@ let viewCenter = 0, tapeFrame = 0, tapeTime = 0, drag = null;
 let centerY = 0;
 const isBf = () => language === 'bf' || language === 'bf2d';
 let cubeMode = false, cubeLab;
+let observing=false,observer;
+function updateViewHash(){
+  try{history.replaceState(null,'',location.pathname+location.search+(observing?`#observe-${cubeMode?'cube':language}`:cubeMode?'#cube':''));}catch{}
+}
+function syncView(){
+  document.body.classList.toggle('observing',observing);
+  for(const selector of ['.workspace','.cell-settings','.reference','footer','.file-actions'])document.querySelector(selector).hidden=cubeMode||observing;
+  $('cube-lab').hidden=!cubeMode||observing;$('observation-screen').hidden=!observing;
+  $('observation-toggle').textContent=observing?'返回编辑':'进入观察模式';$('observation-toggle').setAttribute('aria-pressed',String(observing));
+  observer?.render();
+}
+function setObservation(show){pause();cubeLab?.pause();observing=show;syncView();render();updateViewHash();}
 function setCubeMode(show) {
   if (show) { pause(); conversionController?.abort(); logicalStepController?.abort(); render(); } else cubeLab?.pause();
   cubeMode = show;
-  for (const selector of ['.workspace','.cell-settings','.reference','footer','.file-actions','#message']) {
-    const element = document.querySelector(selector);
-    if (selector === '#message') { if (show) element.hidden = true; }
-    else element.hidden = show;
-  }
-  $('cube-lab').hidden = !show;
+  if(show)$('message').hidden=true;
+  syncView();
   $('lang-cube').setAttribute('aria-pressed',String(show));
   document.querySelectorAll('[data-language]').forEach(button=>button.setAttribute('aria-pressed',String(!show && button.dataset.language===language)));
-  if (show) $('language-summary').textContent = '三阶魔方 · 数字对应颜色 · 逐步转动';
+  if (show) $('language-summary').textContent = '高阶魔方 · 2～12 阶 · 函数与整体转动';
   else render();
-  try {
-    if(show && location.hash !== '#cube')history.replaceState(null,'','#cube');
-    else if(!show && location.hash === '#cube')history.replaceState(null,'',location.pathname+location.search);
-  } catch {}
+  updateViewHash();
   try { localStorage.setItem('tape-language-lab.active-view',show ? 'cube' : 'language'); } catch {}
 }
 let tapeCells = new Map();
@@ -213,7 +220,7 @@ function applyProject(value) {
     const dd = document.createElement('dd'), b = document.createElement('b'); b.textContent = title;
     dd.append(b, document.createTextNode(detail)); div.append(dt, dd); return div;
   }));
-  message(); createMachine();
+  message(); createMachine();updateViewHash();
 }
 function loadProject(value) {
   projects[language] = project();
@@ -434,7 +441,7 @@ function renderOutput() {
   }
 }
 function render() {
-  if (cubeMode) return;
+  if (cubeMode) {observer?.render();return;}
   const start = $('initial-tape-start').value.trim();
   const is2d = language === 'bf2d';
   const positionHint = start !== '' ? `第一项放在 ${start} 号格，后续项按编号递增。` : language === 'tm' || is2d ? '默认第一项放在 0 号格。' : '默认最后一项放在 0 号格。';
@@ -482,7 +489,7 @@ function render() {
   $('step').disabled = running || logicalStepBusy || !!machine?.done || !!machine?.error;
   $('step-converted').disabled = running || logicalStepBusy || !!machine?.done || !!machine?.error;
   $('pause').disabled = !running && !logicalStepBusy;
-  renderTape(); renderInstruction(); renderOutput();
+  renderTape(); renderInstruction(); renderOutput();observer?.render();
 }
 function ensureMachine() {
   if (!machine && !createMachine(true)) return false;
@@ -877,7 +884,14 @@ document.addEventListener('visibilitychange', () => {
 });
 applyProject(projects[language]);
 if (saveIssue) message(saveIssue, true);
-cubeLab = mountCubeLab($('cube-lab'));
+observer=mountObservation($('observation-screen'),()=>({language,cubeMode,machine,running:running||logicalStepBusy,syntaxError:syntaxError?.message,logical:!!machine?.conversion&&hasProcessMapping(machine),cube:cubeLab?.snapshot()}),{
+  close:()=>setObservation(false),run:()=>$(cubeMode?'cube-play':'run').click(),pause:()=>$(cubeMode?'cube-pause':'pause').click(),step:()=>$(cubeMode?'cube-next-step':'step').click(),previous:()=>$('cube-previous').click(),reset:()=>$(cubeMode?'cube-restart':'reset').click(),logical:()=>$('step-converted').click(),rotate:token=>cubeLab.rotate(token)
+});
+cubeLab = mountCubeLab($('cube-lab'),{onChange:()=>observer?.render()});
 $('lang-cube').addEventListener('click',()=>setCubeMode(true));
-try { if(location.hash==='#cube'||localStorage.getItem('tape-language-lab.active-view')==='cube')setCubeMode(true); } catch {}
+$('observation-toggle').addEventListener('click',()=>setObservation(!observing));
+const observationRoute=/^#observe-(bf|bf2d|pdouble|tm|cube)$/.exec(initialViewHash);
+if(observationRoute&&observationRoute[1]!=='cube')applyProject(projects[observationRoute[1]]);
+try { if(initialViewHash==='#cube'||observationRoute?.[1]==='cube'||!observationRoute&&localStorage.getItem('tape-language-lab.active-view')==='cube')setCubeMode(true); } catch {}
+if(observationRoute)setObservation(true);
 
