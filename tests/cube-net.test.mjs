@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CUBE_FACES, solvedCube, parseCubeMoves, turnCube, cubeHistory, inverseCubeMoves, cubeIsSolved, cubeFace, scrambleCubeMoves, validateCubeDraft } from '../examples/tape-language-release/src/cube.js';
+import { CUBE_FACES, solvedCube, parseCubeMoves, compileCubeProgram, turnCube, cubeHistory, inverseCubeMoves, cubeIsSolved, cubeFace, scrambleCubeMoves, validateCubeDraft } from '../examples/tape-language-release/src/cube.js';
 
 test('solved cube has six numbered colors, nine stickers each and fixed face centers', () => {
   const cube = solvedCube(); assert.equal(cube.length,54);assert.equal(cubeIsSolved(cube),true);
@@ -9,7 +9,7 @@ test('solved cube has six numbered colors, nine stickers each and fixed face cen
 });
 test('parses U, U prime, U2, adjacent moves and pasted Unicode primes; rejects unknown commands', () => {
   assert.deepEqual(parseCubeMoves("U U' U2,RUR’U′;D2'"),['U',"U'",'U2','R','U',"R'","U'",'D2']);
-  for(const bad of ['U3','X','u','R/','U 2',"''",'Rw'])assert.throws(()=>parseCubeMoves(bad),/无法识别/);
+  for(const bad of ['U3','X','u','R/','U 2',"''"])assert.throws(()=>parseCubeMoves(bad),/无法识别/);
 });
 for(const face of CUBE_FACES)test(`${face} is a legal layer permutation with inverse, half-turn and four-turn identities`,()=>{
   const cube=solvedCube(),once=turnCube(cube,face);
@@ -69,8 +69,49 @@ test('scramble is replayable, changes the cube and its exact inverse solves it',
 });
 test('export/import retains exact scramble, input and cursor; invalid imports reject before use',()=>{
   const value={format:'cube-net-lab',version:1,start:'scrambled',scramble:"R U' F2",moves:"U U'",cursor:1,showNumbers:true,speed:2};
-  assert.deepEqual(validateCubeDraft(JSON.parse(JSON.stringify(value))),value);
+  assert.deepEqual(validateCubeDraft(JSON.parse(JSON.stringify(value))),{...value,version:2,order:3});
   assert.throws(()=>validateCubeDraft({...value,scramble:'R Q'}),/无法识别/);
   assert.throws(()=>validateCubeDraft({...value,cursor:3}),/步骤位置/);
   assert.throws(()=>validateCubeDraft({...value,start:'scrambled',scramble:''}),/打乱开局/);
+});
+
+for(const order of [2,3,4,5,6,7,8,9,10,11,12])test(`${order} by ${order}: valid colors, outer turns, whole rotations and exact inverses`,()=>{
+  const initial=solvedCube(order);assert.equal(initial.length,6*order*order);
+  const moves=['R',"U'",'F2','x',"y'",'z2',...(order>2?['Rw',"2R'"]:[]),...(order>3?['3Rw']:[])];
+  const mixed=cubeHistory(initial,moves).at(-1);
+  for(let color=0;color<6;color++)assert.equal([...mixed].filter(x=>x===color).length,order*order);
+  assert.deepEqual(cubeHistory(mixed,inverseCubeMoves(moves)).at(-1),initial);
+  for(const move of ['x','y','z','R',...(order>2?['Rw','2R']:[])])assert.deepEqual(cubeHistory(initial,[move,move,move,move]).at(-1),initial);
+});
+
+test('whole rotation x moves the entire front to top, including centers',()=>{
+  for(const order of [3,4,7]){
+    const after=turnCube(solvedCube(order),'x');assert.equal(cubeIsSolved(after),true);
+    assert.ok(cubeFace(after,'U').every(c=>c===2));assert.ok(cubeFace(after,'F').every(c=>c===5));
+    assert.ok(cubeFace(after,'B').every(c=>c===0));assert.ok(cubeFace(after,'D').every(c=>c===4));
+    assert.deepEqual(cubeHistory(solvedCube(order),Array.from({length:order},(_,i)=>i?`${i+1}R`:'R')).at(-1),after);
+  }
+});
+test('wide turns equal their constituent layers and inner turns do not rotate the outer face',()=>{
+  for(const order of [4,5,8]){
+    const cube=solvedCube(order);
+    assert.deepEqual(turnCube(cube,'Rw'),cubeHistory(cube,['R','2R']).at(-1));
+    assert.deepEqual(turnCube(cube,'3Rw'),cubeHistory(cube,['R','2R','3R']).at(-1));
+    const middle=turnCube(cube,'2R');assert.deepEqual(cubeFace(middle,'R'),cubeFace(cube,'R'));assert.equal(cubeIsSolved(middle),false);
+    assert.throws(()=>turnCube(cube,`${order}Rw`),/层数/);
+  }
+});
+test('cube functions, nested calls and repeated formulas expand to the same actual turns',()=>{
+  const source="fn 转角 { R U R' U' }\nfn 两次 { @转角 @转角 }\n@两次 (@转角)4 x x' Rw Rw'";
+  const program=compileCubeProgram(source,{order:4});
+  assert.equal(program.moves.length,28);assert.equal(program.contexts[0],'两次 → 转角');
+  assert.equal(program.contexts[8],'转角');assert.ok(program.definitionsSource.includes('fn 两次'));
+  assert.deepEqual(cubeHistory(solvedCube(4),program.moves).at(-1),solvedCube(4));
+  for(const invalid of ['fn a { @a } @a','fn a { @b } fn b { @a } @a','@missing','(R)1001','fn a { R','R }'])assert.throws(()=>compileCubeProgram(invalid),/递归|未定义|重复|缺少|无法识别/);
+  assert.throws(()=>compileCubeProgram('(R U)1000 (R U)1000 (R U)1000 (R U)1000 (R U)1000 R'),/10,000/);
+});
+test('high-order function source, stage and expanded cursor survive export/import',()=>{
+  const value={format:'cube-net-lab',version:2,order:6,start:'scrambled',scramble:"3Rw U2 2F'",moves:"fn f { x Rw U' }\n@f @f",cursor:4,showNumbers:true,speed:2};
+  assert.deepEqual(validateCubeDraft(JSON.parse(JSON.stringify(value))),value);
+  assert.throws(()=>validateCubeDraft({...value,order:3}),/层数/);
 });
