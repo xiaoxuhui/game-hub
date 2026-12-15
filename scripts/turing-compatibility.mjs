@@ -25,6 +25,14 @@ export function createTuringFormat(current, legacy, parseJSON) {
   function project(fullText, legacyMaxSteps) {
     const state = checkedFull(fullText), limit = state.maxSteps === null ? finite(legacyMaxSteps) : finite(state.maxSteps);
     const base = Object.fromEntries(baseKeys.map(key => [key, key === 'maxSteps' ? limit : state[key]])); legacy.validateProjectData(base);
+    if (current.requireLegacySemantics && [current.parseTransitions,current.inputToTape,legacy.parseTransitions,legacy.inputToTape].some(fn=>typeof fn!=='function')) throw Error('旧版符号语义校验不可用，无法安全生成兼容项目。');
+    if (typeof current.parseTransitions === 'function' && typeof current.inputToTape === 'function' && typeof legacy.parseTransitions === 'function' && typeof legacy.inputToTape === 'function') {
+      const actual = current.parseTransitions(state.rules, {specialSymbols:state.specialSymbols});
+      const fallback = legacy.parseTransitions(base.rules);
+      const tape = current.inputToTape(state.input, state.blankSymbol, state.specialSymbols !== false);
+      const oldTape = legacy.inputToTape(base.input, base.blankSymbol);
+      if (actual.errors.length || fallback.errors.length || canonical(actual.transitions) !== canonical(fallback.transitions) || canonical(tape) !== canonical(oldTape)) throw Error('特殊符号在旧版中的含义不同，不能生成旧版兼容项目；请导出完整项目。');
+    }
     return { base, baseText: canonical(base), legacyMaxSteps: limit, fullText, state, isLimitedView: state.maxSteps === null };
   }
   function wrap(fullText, legacyMaxSteps) { const result = project(fullText, legacyMaxSteps), text = JSON.stringify({ ...result.base, [extensionKey]: { schemaVersion: 1, fullText, baseText: result.baseText, legacyMaxSteps: result.legacyMaxSteps } }); if (new TextEncoder().encode(text).length > maxBytes) throw Error('兼容文件包含基础与完整原文，超过20 MB；请单独导出完整项目。'); return text; }

@@ -11,7 +11,7 @@
     },
     {
       "kind": "new",
-      "revision": "e9cf247ef6b6a745f7ca1b133c06e8993c2ddce9",
+      "revision": "235066ddc8e796cbc16fd747f3637556343940ac",
       "path": "src/campaign.ts",
       "sourceSha256": "df43cab19fcb613498b1c26dc243a55b8d231f7d990627771e6ad79f6635bf03",
       "fixture": "new/campaign.cjs",
@@ -19,7 +19,7 @@
     },
     {
       "kind": "new",
-      "revision": "e9cf247ef6b6a745f7ca1b133c06e8993c2ddce9",
+      "revision": "235066ddc8e796cbc16fd747f3637556343940ac",
       "path": "src/campaign-backup.ts",
       "sourceSha256": "32c2cec6db608182fb01753f741d0243440d0434fd5273576b5cfceb36f694b3",
       "fixture": "new/campaign-backup.cjs",
@@ -27,7 +27,7 @@
     },
     {
       "kind": "new",
-      "revision": "e9cf247ef6b6a745f7ca1b133c06e8993c2ddce9",
+      "revision": "235066ddc8e796cbc16fd747f3637556343940ac",
       "path": "src/campaign-preservation.ts",
       "sourceSha256": "080f174523098ddb187c16c4419cc7d62dc940fcac62c4c7e275006f7cd06a94",
       "fixture": "new/campaign-preservation.cjs",
@@ -38,7 +38,7 @@
     {
       "path": "src/binary-examples.ts",
       "fixture": "new/binary-examples.cjs",
-      "sha256": "363a9f07ecba111376ff06fc7c3a336d14bc65514e8ed68780938f7592fbdf5c"
+      "sha256": "22dcd231b11dc4d8943483abe311110fb6bb51b66889918a7043d0622edbb128"
     },
     {
       "path": "src/brainfuck.ts",
@@ -98,7 +98,7 @@
     {
       "path": "src/core.ts",
       "fixture": "new/core.cjs",
-      "sha256": "29415cf0f7ce71ee24878a589928c4114ed7675f7438fc011073874637410e42"
+      "sha256": "1d1f3325f31569eda22dbc164bdb7818bd6c29bf7a44494a8105375e045049af"
     },
     {
       "path": "src/decimal-sequence-output.ts",
@@ -183,7 +183,7 @@
     {
       "path": "src/rule-format.ts",
       "fixture": "new/rule-format.cjs",
-      "sha256": "2cca07397ac6bf05d98dc167d7795f719f27fce2f68c560470c33ab6878cea5f"
+      "sha256": "d2c1d63e54af647fb0f490cf9209752e1fbe32f3d7b1947a1dc8930ae8521615"
     },
     {
       "path": "src/rule-functions.ts",
@@ -203,7 +203,7 @@
     {
       "path": "src/symbol-annotations.ts",
       "fixture": "new/symbol-annotations.cjs",
-      "sha256": "596300fb7d6b3e494c09c85127c8a6384321b6229cdac386b41399e8b9711c39"
+      "sha256": "74f0e05a6ab8d8bebf8dea4405bbe3e996d59426908b6ddd06b518efc0d884bc"
     },
     {
       "path": "src/tape-stack-program.ts",

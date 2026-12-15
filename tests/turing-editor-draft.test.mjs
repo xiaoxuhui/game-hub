@@ -39,3 +39,13 @@ test('a damaged previous draft is archived before allowing a new one',()=>{
   const archived=[], draft=createTuringEditorDraft(storage,raw=>archived.push(raw));
   draft.save(fields,'base');assert.deepEqual(archived,['{broken']);assert.equal(createTuringEditorDraft(storage).load('base').input,'11');
 });
+
+test('special symbol mode survives draft save, reload, rebase, and legacy drafts',()=>{
+ const storage=memory(),draft=createTuringEditorDraft(storage);
+ draft.save({...fields,specialSymbols:false},'old');
+ assert.equal(createTuringEditorDraft(storage).load('old').specialSymbols,false);
+ draft.rebase('old','next',{...fields,specialSymbols:true});
+ assert.equal(createTuringEditorDraft(storage).load('next').specialSymbols,true);
+ const old=memory();createTuringEditorDraft(old).save(fields,'legacy');
+ assert.equal(createTuringEditorDraft(old).load('legacy').specialSymbols,undefined);
+});

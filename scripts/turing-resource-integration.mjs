@@ -1,7 +1,7 @@
 import{readFileSync,writeFileSync,mkdirSync,lstatSync,readdirSync}from'node:fs';import{join,dirname}from'node:path';import{execFileSync}from'node:child_process';import{sha256}from'./resource-protocol.mjs';import{TURING_REVISION,TURING_INTEGRATION,turingLegacyRuntime,turingReaderProof}from'./turing-legacy-reader.mjs';import{turingFormatRuntime}from'./turing-compatibility.mjs';import{turingPreservationRuntime}from'./turing-preservation.mjs';import{turingUIRuntime,turingCompatibilityCSS}from'./turing-compatibility-ui.mjs';
-export const TURING_UI_INPUTS=Object.freeze({'index.html':'033ad43dfff25e047d695e7eca290f8409a1f212f16fa288143404c0fc4045ea','src/main.ts':'b932f87ea0402322939ac0c9ad755f6ae43fac6f131ad20fd75d7f310e0027b3','src/campaign-main.ts':'86ab4184cddc133ebb31a4104f810e14e6f3b1208a64bbd2c7e1f5245b0f0637','src/styles.css':'93b5e36f889e272dbe0960e923242e9a80fbf3be52edda4521b538219b437fe6'});
-export function turingBuildInputs(){const bytes=readFileSync(new URL('../tests/fixtures/turing/ui/build-inputs.json',import.meta.url));if(sha256(bytes)!=='e25f5a9ad664bdf291f1ce725a7d4ffc9144ca80935ff65f4f68b464c1db577a')throw Error('Frozen Turing build inputs changed');return JSON.parse(bytes);}
-export const TURING_REVIEWED_OUTPUTS_SHA='9a019d5a473ea9a4b82840b286e4206e3f6b48e9fda3e5cab043b8d169722925';
+export const TURING_UI_INPUTS=Object.freeze({"index.html":"033ad43dfff25e047d695e7eca290f8409a1f212f16fa288143404c0fc4045ea","src/main.ts":"c10f5a36c40debfc4494f4bd3a3c82dd99ec055e06240ddd04e0e44430e6677f","src/campaign-main.ts":"86ab4184cddc133ebb31a4104f810e14e6f3b1208a64bbd2c7e1f5245b0f0637","src/styles.css":"e65f1199af58fb02c03c5cadc9d820ef5d4ec4aab826e0c0f23a16d94baf0e26"});
+export function turingBuildInputs(){const bytes=readFileSync(new URL('../tests/fixtures/turing/ui/build-inputs.json',import.meta.url));if(sha256(bytes)!=='c49b6894e2e204874ac967239ad843f4aa7825a098ad3d0de270cbe548b2f6ef')throw Error('Frozen Turing build inputs changed');return JSON.parse(bytes);}
+export const TURING_REVIEWED_OUTPUTS_SHA='36225e4930999c53e9268daadff1084016fccfa73e19fb69a7fdefbde1da3084';
 export function turingReviewedOutputs(){const bytes=readFileSync(new URL('../tests/fixtures/turing/ui/reviewed-outputs.json',import.meta.url));if(sha256(bytes)!==TURING_REVIEWED_OUTPUTS_SHA)throw Error('Reviewed Turing outputs changed');return JSON.parse(bytes);}
 const once=(text,before,after)=>{if(text.split(before).length!==2)throw Error('Reviewed Turing UI marker changed');return text.replace(before,after);};
 export function adaptTuringTexts(inputs){
@@ -11,7 +11,7 @@ export function adaptTuringTexts(inputs){
  main=once(main,'import { loadProject, parseProjectJson, saveProject, type ProjectData } from "./project-codec";','import { validateProjectData, type ProjectData } from "./project-codec";');
  main=once(main,'import { editorFields, loadEditorDraft, saveEditorDraft } from "./editor-draft";','import { editorFields } from "./editor-draft";');
  main=once(main,'const STORAGE_KEY = "turing-machine-simulator.project.v1";\n','');
- main=once(main,'const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;','const hubCompatibility = (globalThis as any).installTuringCompatibility(globalThis, { validateProjectData }, defaultProject);\nconst byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;');
+ main=once(main,'const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;','const hubCompatibility = (globalThis as any).installTuringCompatibility(globalThis, { validateProjectData, parseTransitions, inputToTape, requireLegacySemantics: true }, defaultProject);\nconst byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;');
  main=once(main,'function collectProject(): ProjectData {\n  return {','function collectProject(): ProjectData {\n  return hubCompatibility.collect({');
  main=once(main,'? { lambdaSource: { source: lambdaProjectSource.source, capacity: lambdaProjectSource.capacity, betaState: lambdaProjectSource.betaState } } : {}),\n  };\n}','? { lambdaSource: { source: lambdaProjectSource.source, capacity: lambdaProjectSource.capacity, betaState: lambdaProjectSource.betaState } } : {}),\n  });\n}');
  main=once(main,'function fillProject(project: ProjectData | ExampleProject, rememberPrevious = true): void {','function fillProject(project: ProjectData | ExampleProject, rememberPrevious = true): boolean {\n  if (!hubCompatibility.beforeReplace(project)) return false;');
@@ -35,7 +35,7 @@ export function adaptTuringTexts(inputs){
 `+main.slice(end);
  main=once(main,'    fillProject(project);','    if (!fillProject(project)) return;');
  main=once(main,'    fillProject({ ...previous, ...data, campaignLevelId: typeof data.campaignLevelId === "string" ? data.campaignLevelId : undefined, format: "turing-machine-simulator", version: 1 } as ProjectData, false);','    if (!fillProject({ ...previous, ...data, campaignLevelId: typeof data.campaignLevelId === "string" ? data.campaignLevelId : undefined, format: "turing-machine-simulator", version: 1 } as ProjectData, false)) return;');
- main=once(main,'    saveEditorDraft(localStorage, Object.fromEntries(editorFields.map(field => [field, value(field)])) as ReturnType<typeof loadEditorDraft> & object);','    hubCompatibility.saveDraft(collectProject());');
+
  main=once(main,'localStorage.setItem(ORIGIN_KEY, currentOriginLevelId)','hubCompatibility.storage.setItem(ORIGIN_KEY, currentOriginLevelId)');
  main=once(main,'localStorage.removeItem(ORIGIN_KEY)','hubCompatibility.storage.removeItem(ORIGIN_KEY)');
  main=once(main,'localStorage.setItem(PREVIOUS_PROJECT_KEY, entry.id)','hubCompatibility.storage.setItem(PREVIOUS_PROJECT_KEY, entry.id)');

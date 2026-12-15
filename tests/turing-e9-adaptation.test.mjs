@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { adaptTuringTexts } from '../scripts/turing-resource-integration.mjs';
 
 const fixtures = { 'index.html':'index.html.txt', 'src/main.ts':'main.ts.txt', 'src/campaign-main.ts':'campaign-main.ts.txt', 'src/styles.css':'styles.css.txt' };
-const inputs = () => Object.fromEntries(Object.entries(fixtures).map(([path,name]) => [path,readFileSync(new URL('fixtures/turing/e9/'+name,import.meta.url))]));
+const inputs = () => Object.fromEntries(Object.entries(fixtures).map(([path,name]) => [path,readFileSync(new URL('fixtures/turing/ui/'+name,import.meta.url))]));
 
 test('new source restores exact rule text and guards all existing replacement routes', () => {
   const main=adaptTuringTexts(inputs()).sources['src/main.ts'].toString();

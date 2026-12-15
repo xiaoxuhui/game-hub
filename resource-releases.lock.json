@@ -20,10 +20,10 @@
       "releaseNotes": "修复通关星数显示后未及时保存的问题；沿用原存档格式与存储合同，完整 MIT 许可随包。"
     },
     "turing": {
-      "contentCode": 7,
-      "sourceRevision": "e9cf247ef6b6a745f7ca1b133c06e8993c2ddce9",
+      "contentCode": 8,
+      "sourceRevision": "235066ddc8e796cbc16fd747f3637556343940ac",
       "storageContract": "turing-baseline-v1",
-      "releaseNotes": "保护旧关卡草稿与实验台原文，改进图灵机示例、关卡和模拟功能；兼容既有项目与旧版存档。"
+      "releaseNotes": "保留旧草稿与符号语义，更新图灵机实验台示例及关卡；支持安全导出和旧版兼容。"
     }
   }
 }

@@ -1,33 +1,33 @@
 [
   {
+    "path": "assets/campaign-CLxZNfPy.js",
+    "bytes": 29873,
+    "sha256": "992e02d78ed5cdaf9aba25f839feee44e8eeb68c8d92c5d09cb6a7ea6711517b"
+  },
+  {
     "path": "assets/campaign-CmXKY1Sv.css",
     "bytes": 12059,
     "sha256": "38019fec09a8f9de26a6352a17d42e2422cf40ba4dc80523723acdf15107e8e2"
   },
   {
-    "path": "assets/campaign-CsezGuuw.js",
-    "bytes": 29873,
-    "sha256": "e93e901019aa6bfca5f66821f13b73ccce33ed1ac16faeba60f180a19053a17f"
+    "path": "assets/campaign-solutions-BtYAsXpi.js",
+    "bytes": 178003,
+    "sha256": "91d15bbb18331080c130c1ce0d87352c8f266f762d78da181d6edd10b922c8e0"
   },
   {
-    "path": "assets/campaign-solutions-Ck7hHQ8R.js",
-    "bytes": 177958,
-    "sha256": "88004cd9a1643e87991e73cc358329c5e2294ca740eafb343fdf06ac34b41448"
+    "path": "assets/campaign-worker-DFZviKKZ.js",
+    "bytes": 11998,
+    "sha256": "fc4d7e80b498c027ef1401ab28afd9244bd0470e1f74b80a21c7f70f2024f5cc"
   },
   {
-    "path": "assets/campaign-worker-BvLyYksO.js",
-    "bytes": 11901,
-    "sha256": "5c5fd9625fcfac5e5a22161cc71f7e243949044f4111d6801e67b2efd98d9cde"
+    "path": "assets/core-maXak-uR.js",
+    "bytes": 27018,
+    "sha256": "ee995a8d5a2db4b8b5060736e4ccde6bc53da6d5c8a8329c0824002ab8234c81"
   },
   {
-    "path": "assets/core-B6CF6G49.js",
-    "bytes": 26650,
-    "sha256": "afdacca3886aec87854eaa41ee576a03bfe75ea7947465d2695e4d763f109faa"
-  },
-  {
-    "path": "assets/download-Csiu2OFG.js",
-    "bytes": 3823,
-    "sha256": "5bd51d8cee7db241c1e2c741862beef89a10b8c63de46ab57a0c890df346f527"
+    "path": "assets/download-DD8YRABX.js",
+    "bytes": 4056,
+    "sha256": "15ab606354210bbe482cdc0f184155a1b3d4621eed75d2190e92f3e30ac35a27"
   },
   {
     "path": "assets/download-file-yj9CvCGi.js",
@@ -35,9 +35,9 @@
     "sha256": "3b11a0bda1463ecd6a646ba40268cf19e4560b56c2bb1625a04d1b479ab32dab"
   },
   {
-    "path": "assets/example-variants-ft2CFhih.js",
-    "bytes": 94752,
-    "sha256": "f245d8b173da8af1c62728e06d30857b35e0b54bedab65c6c0fa1eba46837af7"
+    "path": "assets/example-variants-DZTeGHlW.js",
+    "bytes": 99400,
+    "sha256": "be267083d4cdd579d131869a0b5570470ed02aa749c774a43282a83b1f0e054d"
   },
   {
     "path": "assets/lambda-worker-Y9UDHQ18.js",
@@ -45,19 +45,19 @@
     "sha256": "10460de6451be17ac9cd04eee276e992332c6ce398d1e78393215726bea64ad8"
   },
   {
-    "path": "assets/life-BZvi869w.js",
-    "bytes": 36327,
-    "sha256": "e2685174a6c0e98d4f23975d13a3c8608b133db676e543a92aba36cecad9e86e"
-  },
-  {
     "path": "assets/life-DlIrKn_Q.css",
     "bytes": 6647,
     "sha256": "99cf868a94e1a26576fa04e123dcc10b6b0116ad8bd46f80bb1d0b812e8fb843"
   },
   {
-    "path": "assets/life-machine-worker-CS1ZsuNk.js",
-    "bytes": 61000,
-    "sha256": "a489f6fdf2f74e58422078b44279b5e334858def6248e8632747c602a1d6828c"
+    "path": "assets/life-Zk7R1sL_.js",
+    "bytes": 36383,
+    "sha256": "75a178c5569bb00e5a83ee7046dad8c4d0f3d3862cd8cd11eff3d085986436b2"
+  },
+  {
+    "path": "assets/life-machine-worker-ej4Ry85c.js",
+    "bytes": 61216,
+    "sha256": "051e2076a8da7073b90fedbbab8ce01ca0d511495626e86854352d8b24394348"
   },
   {
     "path": "assets/life-worker-BsR7eKQG.js",
@@ -75,29 +75,34 @@
     "sha256": "4092a9d9beea293f8644b7eb7940ebea904fe8ceeb0f017ddb3da8a673d258a8"
   },
   {
-    "path": "assets/main-B3Ncxp1S.css",
-    "bytes": 15234,
-    "sha256": "388ce7fcb624e8abfb1959b7ba0a06329d1a1f6836d81026fcf354663e7533d3"
+    "path": "assets/main-BMmgVsFk.js",
+    "bytes": 78784,
+    "sha256": "f427851b838b2492ec8f71cbc1927e56beec5a430c08d150d8d20b79efdd8116"
   },
   {
-    "path": "assets/main-iLBmAfzy.js",
-    "bytes": 76313,
-    "sha256": "6db3d4e2a5a364353300a5f9f3bf1f36ceeb3a8d5b610df9af13f2a377a59fad"
+    "path": "assets/main-BzeBBNfe.css",
+    "bytes": 15357,
+    "sha256": "3ac06f19ce868732f16c56c030587f3549b59c7f93efc02653ec1eb4a91a559e"
   },
   {
-    "path": "assets/principles-BfssFSS4.css",
-    "bytes": 3128,
-    "sha256": "37c4b121f7979f54972e13659ef38e6f9ebcc5cf6bba2a2b0420082d1f0ab09a"
+    "path": "assets/principles-BxIKQjL4.css",
+    "bytes": 5161,
+    "sha256": "0399d72323c2bd5242918a29d27af3f00420c89bff33689dd14cd796eb2199ec"
   },
   {
-    "path": "assets/principles-DlYFR694.js",
-    "bytes": 20187,
-    "sha256": "315c3254047b31e0321865193a2013feaef7d2bf0d1d20cbd3248d4123b305b5"
+    "path": "assets/principles-RukTbg7G.js",
+    "bytes": 30349,
+    "sha256": "eba65edc39e7fd4e06b585f11c34d2feb9ebdd46bb581ca244db45b426060d0f"
   },
   {
-    "path": "assets/route-worker-CA8RjSWy.js",
-    "bytes": 4217,
-    "sha256": "df63850912ab9315eb0e8dbf2f3eb0d5288f077407beed70e1e6d2bc74a1c137"
+    "path": "assets/process-lesson-worker-BfHW-C42.js",
+    "bytes": 26256,
+    "sha256": "5627281a83f5ca8662aacbe755c284102a0a487ac77ba5fa07a43bce31f579f9"
+  },
+  {
+    "path": "assets/route-worker-CsKTPzj7.js",
+    "bytes": 4261,
+    "sha256": "3764681dd4daee72f09dfbbcf715596b35ab59c9ebb227b7ef6d64b4674a892c"
   },
   {
     "path": "assets/rule-diagnostics-BxdvHXd0.js",
@@ -110,9 +115,9 @@
     "sha256": "e13e36dfff4c0a144cfd81f8debcbae58940e3acc2756f872e1e4b56d1d8ab5e"
   },
   {
-    "path": "assets/rule110-DMQi4_IP.js",
-    "bytes": 18129,
-    "sha256": "cde8ed4f2e438f34f35362ac670984990435d79f511a73190e4f69a635e03b04"
+    "path": "assets/rule110-CKoYNycV.js",
+    "bytes": 18192,
+    "sha256": "5bd6b9f330af59d94b18d1333d474e35e7732e2cd77d7cec40eb53d566b7dd3c"
   },
   {
     "path": "assets/rule110-DtFvU-RI.css",
@@ -120,19 +125,19 @@
     "sha256": "c0d161e242da13aae284cdc4dbc9f6d7562c8478dca041969054591576ef4292"
   },
   {
-    "path": "assets/rule110-worker-DR0f3D-P.js",
-    "bytes": 110278,
-    "sha256": "374bc6d805d609a3630ecdce73cad138576650c47f571733b3ce88d7048f081f"
+    "path": "assets/rule110-worker-DLl6nQSV.js",
+    "bytes": 110488,
+    "sha256": "d88b2d9917e0df3d8a4bfbf9117b3df7cc837a838bc81a15c3697a4361db2702"
   },
   {
     "path": "campaign.html",
     "bytes": 1119,
-    "sha256": "d9b6631ada625b1ac8d50a72f0c3e3874579e5a096a861d8aeeeaa985bf6ef7f"
+    "sha256": "a2ac17834b3eec972b7ac4481a681792ebd93caecec1bc48db6eb118c2ec47e5"
   },
   {
     "path": "hub/turing-format.js",
-    "bytes": 5425,
-    "sha256": "9656e6aad7d50146d012aac1309a509eddf59a0ae742abdec7afac6cd6377e22"
+    "bytes": 6499,
+    "sha256": "d99995a9faa7e1aa984bbf3872b337451d7cf54d0d7663e2e42478b0f3886b46"
   },
   {
     "path": "hub/turing-legacy.js",
@@ -146,27 +151,27 @@
   },
   {
     "path": "hub/turing-ui.js",
-    "bytes": 17670,
-    "sha256": "a50b15d2456d32eeb606de1c55ed716c0cb7b2b55997c65303f0747f6de1547f"
+    "bytes": 18051,
+    "sha256": "193d3fdeebd15fe1c428989a8d327d8082ba5ee316aedc7af3bc6b5c6192d6d5"
   },
   {
     "path": "index.html",
     "bytes": 1476,
-    "sha256": "ded7a4a6237f45e069bb95302f491625f8ccb4314281da9f9ee00a60236cac65"
+    "sha256": "680d9f860c4fcec8499340ff17aa0a17c87a2fb844ed42a75b8c6b490ecb52ae"
   },
   {
     "path": "life.html",
     "bytes": 790,
-    "sha256": "a5d49bf4a9cb10d92d01aa849ffd1d30d771db875d8e78e1192a525c5742d659"
+    "sha256": "a8550f935bf9afb0a2c29981f17c5495620396a2cb583ffe40c46ab91570cb21"
   },
   {
     "path": "principles.html",
     "bytes": 852,
-    "sha256": "69329300c0a9770ad2310e5014d2638aabc754baa8df5497d9f92462971b9b49"
+    "sha256": "66c27a09c9bf893ffb5acfa0ab9345f932986e559e46f3d2364f14364862e166"
   },
   {
     "path": "rule110.html",
     "bytes": 970,
-    "sha256": "1c7681d4c63773a799dd87eb545d9a4ae1c28cce6a2045dfdf9b0dff77cfaeea"
+    "sha256": "c11458082d55fe4bc00aa63e3eff6792ccddcb49cc7d5fb5d54cb214f3859733"
   }
 ]

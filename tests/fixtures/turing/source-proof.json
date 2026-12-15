@@ -39,27 +39,27 @@
     },
     {
       "kind": "new",
-      "revision": "e9cf247ef6b6a745f7ca1b133c06e8993c2ddce9",
+      "revision": "235066ddc8e796cbc16fd747f3637556343940ac",
       "path": "src/core.ts",
       "fixture": "new/core.ts.txt",
-      "bytes": 10801,
-      "sha256": "56492b62f4b11431b818b529676b8dd4f8a3fafbff880a70397b0df28499f0b4",
+      "bytes": 11268,
+      "sha256": "8689502193e35a3652113d7d5e57551c17015aa0ca256cb16ff77ddb9732ffca",
       "compiledFixture": "new/core.cjs",
-      "compiledSha256": "29415cf0f7ce71ee24878a589928c4114ed7675f7438fc011073874637410e42"
+      "compiledSha256": "1d1f3325f31569eda22dbc164bdb7818bd6c29bf7a44494a8105375e045049af"
     },
     {
       "kind": "new",
-      "revision": "e9cf247ef6b6a745f7ca1b133c06e8993c2ddce9",
+      "revision": "235066ddc8e796cbc16fd747f3637556343940ac",
       "path": "src/project-codec.ts",
       "fixture": "new/project-codec.ts.txt",
-      "bytes": 3332,
-      "sha256": "f6c9ff9b579b1a1a0e1ad2064cead74b98bc4ddbf1ddb5fb513e336f544d2ce6",
+      "bytes": 3520,
+      "sha256": "10ccf239b64002b0a91a09e1c54a8cdd6c4a4874b6bba0bebdaaa5edad86c275",
       "compiledFixture": "new/project-codec.cjs",
-      "compiledSha256": "a081429f896a036a0f58902ee3dd217b8619f6c29cafb9ab20e5a8244a52e66a"
+      "compiledSha256": "9b8d0a0980fcc340e6322a35a2b918235d0e10f0be1c920a22da817055a9e0c8"
     },
     {
       "kind": "new",
-      "revision": "e9cf247ef6b6a745f7ca1b133c06e8993c2ddce9",
+      "revision": "235066ddc8e796cbc16fd747f3637556343940ac",
       "path": "LICENSE",
       "fixture": "new/LICENSE",
       "bytes": 1066,
@@ -75,7 +75,7 @@
     {
       "path": "src/rule-format.ts",
       "fixture": "new/rule-format.cjs",
-      "sha256": "2cca07397ac6bf05d98dc167d7795f719f27fce2f68c560470c33ab6878cea5f"
+      "sha256": "d2c1d63e54af647fb0f490cf9209752e1fbe32f3d7b1947a1dc8930ae8521615"
     },
     {
       "path": "src/rule-functions.ts",
@@ -85,12 +85,18 @@
     {
       "path": "src/symbol-annotations.ts",
       "fixture": "new/symbol-annotations.cjs",
-      "sha256": "596300fb7d6b3e494c09c85127c8a6384321b6229cdac386b41399e8b9711c39"
+      "sha256": "74f0e05a6ab8d8bebf8dea4405bbe3e996d59426908b6ddd06b518efc0d884bc"
     },
     {
       "path": "src/function-parameters.ts",
       "fixture": "new/function-parameters.cjs",
       "sha256": "b41e2907d6bd58d674dad0da7df2f38d4ef8c40d3c8dad0cc39a109b033fbdef"
+    },
+    {
+      "path": "src/local-archive.ts",
+      "fixture": "new/local-archive.cjs",
+      "sha256": "be5ed1138ce4b5105f443bd6a34e586a2703577fc135dff5443e4d3721e58ca2",
+      "testEnvironmentReplacement": "Vite production DEV=false and BASE_URL=./"
     }
   ]
 }

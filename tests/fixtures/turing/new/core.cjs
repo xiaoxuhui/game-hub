@@ -88,21 +88,25 @@ class TuringMachine {
             return "halt";
         return undefined;
     }
-    step() {
-        const terminal = this.terminalReason();
-        if (terminal)
-            return { stopped: true, reason: terminal };
-        const readSymbol = this.tape.read(this.headPosition);
-        const match = (state) => this.index.get(state)?.get(readSymbol) ?? this.index.get(state)?.get("");
-        let transition = match(this.currentState);
+    transitionFor(state, readSymbol) {
+        const match = (name) => this.index.get(name)?.get(readSymbol) ?? this.index.get(name)?.get("");
+        let transition = match(state);
         if (!transition)
             for (const scope of this.scopedStates) {
-                if (this.currentState.startsWith(scope.slice(0, -1)))
+                if (state.startsWith(scope.slice(0, -1)))
                     transition = match(scope);
                 if (transition)
                     break;
             }
         transition ??= match("");
+        return transition;
+    }
+    step() {
+        const terminal = this.terminalReason();
+        if (terminal)
+            return { stopped: true, reason: terminal };
+        const readSymbol = this.tape.read(this.headPosition);
+        const transition = this.transitionFor(this.currentState, readSymbol);
         if (!transition)
             return { stopped: true, reason: "missing-transition" };
         const headBefore = this.headPosition;
@@ -137,7 +141,7 @@ function resolveInitialState(parsed, requested) {
         ?? parsed.stateExports?.find(state => state.name === name)?.state ?? name;
 }
 function parseTransitions(source, options = {}) {
-    const program = (0, rule_functions_1.parseRuleFunctions)(source, options, parseTransitions);
+    const program = (0, rule_functions_1.parseRuleFunctions)(source, options, line => parseTransitions(line, options));
     if (program)
         return program;
     const transitions = [];
@@ -147,19 +151,20 @@ function parseTransitions(source, options = {}) {
         const line = raw.trim();
         if (!line || line.startsWith("#"))
             return;
-        const { text, restore } = (0, symbol_annotations_1.protectSymbolAnnotations)(line);
+        const special = options.specialSymbols !== false;
+        const { text, restore } = special ? (0, symbol_annotations_1.protectSymbolAnnotations)(line) : { text: line, restore: (s) => s };
         const match = (0, rule_format_1.expandImplicitRead)(text).match(/^([^,]*),([^,]*?)\s*->\s*([^,]+)(?:,([^,]*)(?:,\s*([LRNlrn*]?)\s*)?)?$/);
         if (!match || !match[3].trim()) {
             errors.push(`第 ${index + 1} 行：${(0, rule_error_1.transitionFormatError)(line)}`);
             return;
         }
         const fromField = match[1].trim(), readField = match[2].trim();
-        const fromState = fromField === "*" ? "" : restore(fromField);
-        const readSymbol = readField === "*" ? "" : (0, rule_format_1.decodeRuleSymbol)(restore(readField));
+        const fromState = special && fromField === "*" ? "" : restore(fromField);
+        const readSymbol = (special && readField === "*") || (0, rule_format_1.expandImplicitRead)(text) !== text ? "" : (0, rule_format_1.decodeRuleSymbol)(restore(readField), special);
         const toState = restore(match[3].trim());
         const writeField = match[4]?.trim(), directionField = match[5]?.trim();
         const shortMove = match[5] === undefined && /^[RLrl]$/.test(writeField ?? "");
-        const writeSymbol = shortMove || !writeField || writeField === "*" ? readSymbol : (0, rule_format_1.decodeRuleSymbol)(restore(writeField));
+        const writeSymbol = shortMove || !writeField || special && writeField === "*" ? readSymbol : (0, rule_format_1.decodeRuleSymbol)(restore(writeField), special);
         const direction = shortMove ? writeField : !directionField || directionField === "*" ? "N" : directionField;
         const transition = {
             fromState,
@@ -178,8 +183,8 @@ function parseTransitions(source, options = {}) {
     });
     return { transitions, errors };
 }
-function inputToTape(input, blankSymbol) {
-    return (0, symbol_annotations_1.splitInputSymbols)(input).flatMap((symbol, position) => symbol === blankSymbol ? [] : [[position, symbol]]);
+function inputToTape(input, blankSymbol, specialSymbols = true) {
+    return (0, symbol_annotations_1.splitInputSymbols)(input, specialSymbols).flatMap((symbol, position) => symbol === blankSymbol ? [] : [[position, symbol]]);
 }
 function tapeWindowCenter(mode, headPosition) {
     // free-drag 与 fixed-zero 都以 0 为基准（满足“初始位置在零”），follow-head 跟随读写头。

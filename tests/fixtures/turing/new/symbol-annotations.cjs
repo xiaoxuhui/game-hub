@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.protectSymbolAnnotations = protectSymbolAnnotations;
 exports.visibleTapeSymbol = visibleTapeSymbol;
+exports.visibleTapeSymbolWithMode = visibleTapeSymbolWithMode;
 exports.normalizeAnnotationEscapes = normalizeAnnotationEscapes;
 exports.splitInputSymbols = splitInputSymbols;
 const unchanged = (value) => value;
@@ -48,7 +49,10 @@ function protectSymbolAnnotations(source) {
     return { text, restore };
 }
 /** Only the tape label is shortened. The stored symbol stays intact. */
-function visibleTapeSymbol(symbol) {
+function visibleTapeSymbol(symbol) { return visibleTapeSymbolWithMode(symbol); }
+function visibleTapeSymbolWithMode(symbol, specialSymbols = true) {
+    if (!specialSymbols)
+        return symbol;
     if (!symbol.includes("#("))
         return symbol;
     let visible = "", end = 0;
@@ -72,7 +76,9 @@ function normalizeAnnotationEscapes(symbol) {
     }
     return normalized + symbol.slice(end);
 }
-function splitInputSymbols(input) {
+function splitInputSymbols(input, specialSymbols = true) {
+    if (!specialSymbols)
+        return Array.from(input);
     if (!input.includes("#("))
         return Array.from(input);
     const result = [];

@@ -25,9 +25,14 @@
     "sha256": "af41b59c6d9a31d62855311d7a745e34680058e5615b513a56d1b1087f96ca08"
   },
   {
+    "path": "src/arithmetic-symbols.ts",
+    "bytes": 5024,
+    "sha256": "0cd5ab555e4e731bdda87396ff5ec43b239b4859a0bbedc59b87502506e761d4"
+  },
+  {
     "path": "src/binary-examples.ts",
-    "bytes": 12705,
-    "sha256": "28e48cacb6b6a8f6b7c65431192075f0786724b851296024fd534851f5b8378d"
+    "bytes": 12754,
+    "sha256": "6b05a1f483ee373787291eb78ca0acfbd835f81ce7d8a7ef1b7f8093250fcfc9"
   },
   {
     "path": "src/brainfuck.ts",
@@ -136,8 +141,8 @@
   },
   {
     "path": "src/core.ts",
-    "bytes": 10801,
-    "sha256": "56492b62f4b11431b818b529676b8dd4f8a3fafbff880a70397b0df28499f0b4"
+    "bytes": 11268,
+    "sha256": "8689502193e35a3652113d7d5e57551c17015aa0ca256cb16ff77ddb9732ffca"
   },
   {
     "path": "src/decimal-sequence-output.ts",
@@ -156,8 +161,8 @@
   },
   {
     "path": "src/editor-draft.ts",
-    "bytes": 1499,
-    "sha256": "7351dce42e6063383152d9c5084b1b3090b9da140731bbeede0ef9c088afe57c"
+    "bytes": 1698,
+    "sha256": "fc71d7066c40ca39100c6233eb9249e1d5a732b026b8e965077fb5957646ab94"
   },
   {
     "path": "src/example-catalog.ts",
@@ -186,13 +191,13 @@
   },
   {
     "path": "src/example-variants.ts",
-    "bytes": 6956,
-    "sha256": "644586e2a1e3c21ab117f05fbbf301deec8680c8768a378e8290c102882e6e70"
+    "bytes": 11052,
+    "sha256": "799f9a8a5475e52a9a219c44289f82320408ed09ac6e74845e11e752dda9458b"
   },
   {
     "path": "src/examples.ts",
-    "bytes": 1510,
-    "sha256": "0ba243d91de21bfc8639754623d0236ac27d7668cbda29d08a52702826d8e390"
+    "bytes": 1538,
+    "sha256": "43cb92e43626e0761e5559b5af302f18932849cf78424bbbffd9d265b80273ec"
   },
   {
     "path": "src/execution-log.test.ts",
@@ -246,8 +251,8 @@
   },
   {
     "path": "src/key-rules-view.ts",
-    "bytes": 917,
-    "sha256": "2e7aa2c1481cc827febecd973d327d04e4f4fe9a93c0b4e1ab23bc1ee792593a"
+    "bytes": 955,
+    "sha256": "a9d96444c2cb42d99b8b4e85de2de0094199f01bdce72dea20a4ac458cdf7976"
   },
   {
     "path": "src/key-rules.ts",
@@ -301,13 +306,13 @@
   },
   {
     "path": "src/life-machine.ts",
-    "bytes": 9453,
-    "sha256": "2dbf016d35bf1e74d954ee7bade53c2ccefdd0f669eab11e3b6793f14266c752"
+    "bytes": 9515,
+    "sha256": "654e9152ad3a541ff2cea7b6669130cf9daa2e484ad258a242adc575433dd7b4"
   },
   {
     "path": "src/life-main.ts",
-    "bytes": 36352,
-    "sha256": "bf67e826e425f8480587e4a5362b0676f32ce2d3a8af34326ffc1d92961340bd"
+    "bytes": 36491,
+    "sha256": "82a6d74fff688187a5aa3f49a54499e6f7be44b669c2e244892ae8e501bc82c7"
   },
   {
     "path": "src/life-presets.ts",
@@ -351,8 +356,8 @@
   },
   {
     "path": "src/main.ts",
-    "bytes": 84187,
-    "sha256": "b932f87ea0402322939ac0c9ad755f6ae43fac6f131ad20fd75d7f310e0027b3"
+    "bytes": 87175,
+    "sha256": "c10f5a36c40debfc4494f4bd3a3c82dd99ec055e06240ddd04e0e44430e6677f"
   },
   {
     "path": "src/name-table.ts",
@@ -361,13 +366,28 @@
   },
   {
     "path": "src/principles-main.ts",
-    "bytes": 5115,
-    "sha256": "fdcba8b5485521602663fba54194fd3a6bb9ae94696cb147e7a19ad95e17594d"
+    "bytes": 5803,
+    "sha256": "bdb34837fe5e482637e470ce29424a2d74417e6c80f698aa8d4566d9e76021ad"
   },
   {
     "path": "src/principles-styles.css",
-    "bytes": 3690,
-    "sha256": "71e5e06104d58851c41f00918eaf187484dd3a81565f645d10007aea03632d61"
+    "bytes": 5984,
+    "sha256": "e2ba15bcb9565415c182e89de535578c5ae6bade8ad5e92868dbdc29a232d8e8"
+  },
+  {
+    "path": "src/process-lesson-view.ts",
+    "bytes": 10792,
+    "sha256": "0d4ab446429cf1360fa54bdb1a270d2cbb76ce5315062dd156c140d96f6e0952"
+  },
+  {
+    "path": "src/process-lesson-worker.ts",
+    "bytes": 823,
+    "sha256": "5e991f08c13f34382f89baabfc51d7f2abfd518e39b590598cf3c8fd7bd20b42"
+  },
+  {
+    "path": "src/process-lesson.ts",
+    "bytes": 5291,
+    "sha256": "e7e2f82b7440d52e423383e53829d2645f95b11f6143ae2cf6536f1e18ae6558"
   },
   {
     "path": "src/project-codec.test.ts",
@@ -376,13 +396,13 @@
   },
   {
     "path": "src/project-codec.ts",
-    "bytes": 3332,
-    "sha256": "f6c9ff9b579b1a1a0e1ad2064cead74b98bc4ddbf1ddb5fb513e336f544d2ce6"
+    "bytes": 3520,
+    "sha256": "10ccf239b64002b0a91a09e1c54a8cdd6c4a4874b6bba0bebdaaa5edad86c275"
   },
   {
     "path": "src/project-state.ts",
-    "bytes": 656,
-    "sha256": "7300a6c262ef435fc5bf9866c5abb401e8cce71e8434c4504e67d3c0a8ce3202"
+    "bytes": 722,
+    "sha256": "6355d3428e3e269b786c3d795b675725a408090f5a5cdcc6e60545113d87092b"
   },
   {
     "path": "src/project-states.ts",
@@ -391,8 +411,8 @@
   },
   {
     "path": "src/project-symbols.ts",
-    "bytes": 4605,
-    "sha256": "77ae00a1b4831a1c863ea174db8ad88763cefe8f8598840701a7ff2c918c27f7"
+    "bytes": 5043,
+    "sha256": "4703b6f74fbebae579c6d233e89514389e57182511e4daded26271378601ccb3"
   },
   {
     "path": "src/register-tm.ts",
@@ -416,8 +436,8 @@
   },
   {
     "path": "src/route-trace-view.ts",
-    "bytes": 5885,
-    "sha256": "459fcca41a85f01f7c15cf9aba02ea4eac8cea189a81c2b1e3332db6a8aff7bf"
+    "bytes": 5975,
+    "sha256": "2f385c47ff4cf1f43a2ae4642c5de395ef40b061f673f02abf90c27a19e556f4"
   },
   {
     "path": "src/route-view.ts",
@@ -446,8 +466,8 @@
   },
   {
     "path": "src/rule-format.ts",
-    "bytes": 2717,
-    "sha256": "2dca89e8132cda34e3b67424a9b3fd9826488f3da0b932af5880bf8adf7925bc"
+    "bytes": 3331,
+    "sha256": "849647e6694005ffbfc4ab8e082866a0746eac069944f3bdec1b997bd59888df"
   },
   {
     "path": "src/rule-functions.ts",
@@ -461,8 +481,8 @@
   },
   {
     "path": "src/rule-lessons.ts",
-    "bytes": 16860,
-    "sha256": "a018dedf5ad804aa39f3553e75d697e37c0a7d7de1a947f2eb4812d7f8d724f6"
+    "bytes": 16914,
+    "sha256": "7c895dc9059080d6b033fe47021f002fa303d3ea56dc1d9f6996f2eb261e995b"
   },
   {
     "path": "src/rule-source.ts",
@@ -481,8 +501,8 @@
   },
   {
     "path": "src/rule110-compiler.ts",
-    "bytes": 13646,
-    "sha256": "0f11673b67917f220222ccd930cfec52089a5c17793addce3b06a02330cf1a07"
+    "bytes": 13710,
+    "sha256": "07c8200386f3871669b801ecd360f1affdb0fbcc321d8869e866f2b845185b00"
   },
   {
     "path": "src/rule110-golly.ts",
@@ -491,8 +511,8 @@
   },
   {
     "path": "src/rule110-main.ts",
-    "bytes": 21256,
-    "sha256": "39b98b39d64344149250a1f5dde0ba9131a2d63887086fc0392fe860dc29e1c0"
+    "bytes": 21359,
+    "sha256": "fbc705e358478efe6e31f4b9b40435a84431de9e3e74a6a16f461b1856535e92"
   },
   {
     "path": "src/rule110-styles.css",
@@ -551,13 +571,13 @@
   },
   {
     "path": "src/styles.css",
-    "bytes": 17156,
-    "sha256": "93b5e36f889e272dbe0960e923242e9a80fbf3be52edda4521b538219b437fe6"
+    "bytes": 17295,
+    "sha256": "e65f1199af58fb02c03c5cadc9d820ef5d4ec4aab826e0c0f23a16d94baf0e26"
   },
   {
     "path": "src/symbol-annotations.ts",
-    "bytes": 3087,
-    "sha256": "0ee8b0a8e74c037efa151c864b36904f7d824db8e9f3d2ec61d42a86a708be54"
+    "bytes": 3333,
+    "sha256": "0e567224078563466b8f99fc2a4f120226c27b2a25ed53f07dd0ebab42246f83"
   },
   {
     "path": "src/tape-display.ts",

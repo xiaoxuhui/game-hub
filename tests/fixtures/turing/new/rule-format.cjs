@@ -5,6 +5,8 @@ exports.decodeRuleSymbol = decodeRuleSymbol;
 exports.encodeRuleSymbol = encodeRuleSymbol;
 exports.expandImplicitRead = expandImplicitRead;
 exports.formatTransition = formatTransition;
+exports.formatTransitionSymbols = formatTransitionSymbols;
+exports.translateSymbolNotation = translateSymbolNotation;
 const symbol_annotations_1 = require("./symbol-annotations.cjs");
 /** Compact arrow padding without changing function indentation or comment text. */
 function compactRuleArrows(source) {
@@ -27,7 +29,9 @@ const whitespaceByEscape = new Map([
 const whitespaceEscapes = new Map([...whitespaceByEscape].map(([escape, symbol]) => [symbol, escape]));
 const escapedWhitespace = /^(\\+)(s|t|n|r|u002c|u00a0|u3000)$/i;
 /** Escape a literal star run or a whitespace symbol in a rule field. */
-function decodeRuleSymbol(source) {
+function decodeRuleSymbol(source, specialSymbols = true) {
+    if (!specialSymbols)
+        return source;
     if (source.length > 1 && /^[\\/]+[-#]?$/.test(source))
         return source.slice(1);
     const match = source.match(escapedWhitespace);
@@ -38,7 +42,9 @@ function decodeRuleSymbol(source) {
         return annotated[1].length === 1 ? whitespaceByEscape.get(annotated[2].toLowerCase()) + annotated[3] : source.slice(1);
     return /^\*{2,}$/.test(source) ? source.slice(1) : (0, symbol_annotations_1.normalizeAnnotationEscapes)(source);
 }
-function encodeRuleSymbol(symbol) {
+function encodeRuleSymbol(symbol, specialSymbols = true) {
+    if (!specialSymbols)
+        return symbol;
     if (/^[\\/]+[-#]?$/.test(symbol))
         return symbol[0] + symbol;
     const whitespace = whitespaceEscapes.get(symbol);
@@ -61,6 +67,12 @@ function expandImplicitRead(source) {
     return match ? `${match[1]},*->${match[2]}` : source;
 }
 /** Emit complete, copyable source rather than ambiguous shorthand. */
-function formatTransition(rule) {
-    return `${rule.fromState || "*"},${rule.readSymbol ? encodeRuleSymbol(rule.readSymbol) : "*"}->${rule.toState},${rule.writeSymbol ? encodeRuleSymbol(rule.writeSymbol) : "*"},${rule.direction}`;
+function formatTransition(rule) { return formatTransitionSymbols(rule); }
+function formatTransitionSymbols(rule, specialSymbols = true) {
+    return `${rule.fromState || (specialSymbols ? "*" : "")},${rule.readSymbol ? encodeRuleSymbol(rule.readSymbol, specialSymbols) : specialSymbols ? "*" : ""}->${rule.toState},${rule.writeSymbol ? encodeRuleSymbol(rule.writeSymbol, specialSymbols) : specialSymbols ? "*" : ""},${rule.direction}`;
+}
+function translateSymbolNotation(source, specialSymbols = true) {
+    if (!specialSymbols)
+        return source;
+    return source.split("\n").map(line => (0, symbol_annotations_1.visibleTapeSymbolWithMode)(decodeRuleSymbol(line))).join("\n");
 }
