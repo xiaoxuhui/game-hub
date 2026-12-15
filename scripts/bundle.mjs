@@ -127,8 +127,8 @@ function stageSource(source, staging, gamesDir, root = repoRoot, options = {}) {
   options.beforeBuild?.(source, checkout);
   if (source.buildKind === 'eml') run(process.execPath, ['scripts/build.mjs'], checkout);
   if (source.buildKind === 'turing') {
-    // Direct dependencies match the reviewed pnpm lock; final resource hashes guard the complete build output.
-    run('npm', ['install', '--ignore-scripts', '--no-package-lock', '--no-audit', '--no-fund', '--no-save', 'typescript@5.9.3', 'vite@7.3.6', 'vitest@3.2.7'], checkout);
+    // Build dependencies match the reviewed pnpm lock; final resource hashes guard the complete build output.
+    run('npm', ['install', '--ignore-scripts', '--no-package-lock', '--no-audit', '--no-fund', '--no-save', 'typescript@5.9.3', 'vite@7.3.6', 'vitest@3.2.7', 'rollup@4.62.4', 'esbuild@0.28.2'], checkout);
     run('npm', ['run', 'typecheck'], checkout);
     run('npm', ['run', 'build:android'], checkout);
   }
