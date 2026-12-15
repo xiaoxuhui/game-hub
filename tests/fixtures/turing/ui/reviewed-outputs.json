@@ -136,13 +136,13 @@
   },
   {
     "path": "hub/turing-format.js",
-    "bytes": 6499,
-    "sha256": "d99995a9faa7e1aa984bbf3872b337451d7cf54d0d7663e2e42478b0f3886b46"
+    "bytes": 6963,
+    "sha256": "9b384960b04d655c19f31a3e7c246a96c80f242ebc9f550932bfb50d5f4773ef"
   },
   {
     "path": "hub/turing-legacy.js",
-    "bytes": 10905,
-    "sha256": "1c2e431b725627d53f015e5d9208b14fe218c54ed1dc16f4d020816f072b1628"
+    "bytes": 71429,
+    "sha256": "53ace0bd17cdad6082a8bd80930e30b6de7b3645f42bd1eec52707ba83012e02"
   },
   {
     "path": "hub/turing-preservation.js",
@@ -151,8 +151,8 @@
   },
   {
     "path": "hub/turing-ui.js",
-    "bytes": 18051,
-    "sha256": "193d3fdeebd15fe1c428989a8d327d8082ba5ee316aedc7af3bc6b5c6192d6d5"
+    "bytes": 18100,
+    "sha256": "b36b8ea9a8b13a4382345a2ae63126413c5648530712a14d99c159ea75f4f2a2"
   },
   {
     "path": "index.html",

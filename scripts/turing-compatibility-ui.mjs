@@ -13,7 +13,7 @@ export function createTuringEditorDraft(storage,archivePrevious) {
  return{load,save,rebase};
 }
 export function installTuringCompatibility(root,current,initialProject){
- const document=root.document,F=root.TuringHubFormat.create(current,{...root.TuringHubLegacy.codec,parseTransitions:root.TuringHubLegacy.core.parseTransitions,inputToTape:root.TuringHubLegacy.core.inputToTape}),initial=JSON.stringify(initialProject);let storage;
+ const document=root.document,F=root.TuringHubFormat.create(current,{...root.TuringHubLegacy.codec,parseTransitions:root.TuringHubLegacy.core.parseTransitions,inputToTape:root.TuringHubLegacy.core.inputToTape,publishedCore:root.TuringHubLegacy.publishedCore}),initial=JSON.stringify(initialProject);let storage;
  try{storage=root.localStorage;}catch{storage={getItem(){throw Error('浏览器存储不可用。');},setItem(){throw Error('浏览器存储不可用。');},removeItem(){throw Error('浏览器存储不可用。');}};}
  let cache=root.TuringHubPreservation.create(storage,F,initial),host=null,metadata={...initialProject},legacyLimit=null,readOnly=false,applying=false,busy=false,lastImportRaw=null,pendingImportRaw=null,draft=null;const dialogs=new Set();
  const bar=document.createElement('section');bar.id='hubTuringControls';bar.className='hub-turing-controls';bar.setAttribute('aria-busy','false');

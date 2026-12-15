@@ -25,13 +25,16 @@ export function createTuringFormat(current, legacy, parseJSON) {
   function project(fullText, legacyMaxSteps) {
     const state = checkedFull(fullText), limit = state.maxSteps === null ? finite(legacyMaxSteps) : finite(state.maxSteps);
     const base = Object.fromEntries(baseKeys.map(key => [key, key === 'maxSteps' ? limit : state[key]])); legacy.validateProjectData(base);
-    if (current.requireLegacySemantics && [current.parseTransitions,current.inputToTape,legacy.parseTransitions,legacy.inputToTape].some(fn=>typeof fn!=='function')) throw Error('旧版符号语义校验不可用，无法安全生成兼容项目。');
+    if (current.requireLegacySemantics && [current.parseTransitions,current.inputToTape,legacy.parseTransitions,legacy.inputToTape,legacy.publishedCore?.parseTransitions,legacy.publishedCore?.inputToTape].some(fn=>typeof fn!=='function')) throw Error('旧版符号语义校验不可用，无法安全生成兼容项目。');
     if (typeof current.parseTransitions === 'function' && typeof current.inputToTape === 'function' && typeof legacy.parseTransitions === 'function' && typeof legacy.inputToTape === 'function') {
       const actual = current.parseTransitions(state.rules, {specialSymbols:state.specialSymbols});
       const fallback = legacy.parseTransitions(base.rules);
       const tape = current.inputToTape(state.input, state.blankSymbol, state.specialSymbols !== false);
       const oldTape = legacy.inputToTape(base.input, base.blankSymbol);
-      if (actual.errors.length || fallback.errors.length || canonical(actual.transitions) !== canonical(fallback.transitions) || canonical(tape) !== canonical(oldTape)) throw Error('特殊符号在旧版中的含义不同，不能生成旧版兼容项目；请导出完整项目。');
+      const published = legacy.publishedCore;
+      const issuedRules = published ? published.parseTransitions(base.rules) : null;
+      const issuedTape = published ? published.inputToTape(base.input, base.blankSymbol) : null;
+      if (actual.errors.length || fallback.errors.length || canonical(actual.transitions) !== canonical(fallback.transitions) || canonical(tape) !== canonical(oldTape) || (published && (issuedRules.errors.length || canonical(actual.transitions) !== canonical(issuedRules.transitions) || canonical(tape) !== canonical(issuedTape)))) throw Error('特殊符号在旧版中的含义不同，不能生成旧版兼容项目；请导出完整项目。');
     }
     return { base, baseText: canonical(base), legacyMaxSteps: limit, fullText, state, isLimitedView: state.maxSteps === null };
   }

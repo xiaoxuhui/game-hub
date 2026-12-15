@@ -98,5 +98,55 @@
       "sha256": "be5ed1138ce4b5105f443bd6a34e586a2703577fc135dff5443e4d3721e58ca2",
       "testEnvironmentReplacement": "Vite production DEV=false and BASE_URL=./"
     }
+  ],
+  "publishedSources": [
+    {
+      "revision": "e9cf247ef6b6a745f7ca1b133c06e8993c2ddce9",
+      "path": "src/core.ts",
+      "sourceSha256": "56492b62f4b11431b818b529676b8dd4f8a3fafbff880a70397b0df28499f0b4",
+      "fixture": "published-e9/core.cjs",
+      "compiledSha256": "29415cf0f7ce71ee24878a589928c4114ed7675f7438fc011073874637410e42",
+      "sourceFixture": "published-e9/core.ts.txt"
+    },
+    {
+      "revision": "e9cf247ef6b6a745f7ca1b133c06e8993c2ddce9",
+      "path": "src/rule-error.ts",
+      "sourceSha256": "997c9e7bde25f29045b8b323270937494e7a183b40d6c9bf136c1f8433f584f7",
+      "fixture": "published-e9/rule-error.cjs",
+      "compiledSha256": "62bc26d0ba25c96dbdeeadb66f7db307c73cb46b5032bade234a55eac0715762",
+      "sourceFixture": "published-e9/rule-error.ts.txt"
+    },
+    {
+      "revision": "e9cf247ef6b6a745f7ca1b133c06e8993c2ddce9",
+      "path": "src/rule-format.ts",
+      "sourceSha256": "2dca89e8132cda34e3b67424a9b3fd9826488f3da0b932af5880bf8adf7925bc",
+      "fixture": "published-e9/rule-format.cjs",
+      "compiledSha256": "2cca07397ac6bf05d98dc167d7795f719f27fce2f68c560470c33ab6878cea5f",
+      "sourceFixture": "published-e9/rule-format.ts.txt"
+    },
+    {
+      "revision": "e9cf247ef6b6a745f7ca1b133c06e8993c2ddce9",
+      "path": "src/symbol-annotations.ts",
+      "sourceSha256": "0ee8b0a8e74c037efa151c864b36904f7d824db8e9f3d2ec61d42a86a708be54",
+      "fixture": "published-e9/symbol-annotations.cjs",
+      "compiledSha256": "596300fb7d6b3e494c09c85127c8a6384321b6229cdac386b41399e8b9711c39",
+      "sourceFixture": "published-e9/symbol-annotations.ts.txt"
+    },
+    {
+      "revision": "e9cf247ef6b6a745f7ca1b133c06e8993c2ddce9",
+      "path": "src/rule-functions.ts",
+      "sourceSha256": "35363b19791f6e15e2bdd6748c44da032f8af016994e88996643d90dbfebe630",
+      "fixture": "published-e9/rule-functions.cjs",
+      "compiledSha256": "89b880c310d60d4911691c1881ad6e1de1cd126987f0201d8a4568e70ddf781f",
+      "sourceFixture": "published-e9/rule-functions.ts.txt"
+    },
+    {
+      "revision": "e9cf247ef6b6a745f7ca1b133c06e8993c2ddce9",
+      "path": "src/function-parameters.ts",
+      "sourceSha256": "b065a1a2f105168ed452393e26f8da92d1485f830632e6979f3950e798898225",
+      "fixture": "published-e9/function-parameters.cjs",
+      "compiledSha256": "b41e2907d6bd58d674dad0da7df2f38d4ef8c40d3c8dad0cc39a109b033fbdef",
+      "sourceFixture": "published-e9/function-parameters.ts.txt"
+    }
   ]
 }
