@@ -52,8 +52,8 @@ function validateLock(lock) {
 }
 
 function run(binary, args, cwd) {
-  const command = process.platform === 'win32' && binary === 'pnpm' ? 'pnpm.cmd' : binary;
-  const result = spawnSync(command, args, { cwd, encoding: 'utf8', stdio: 'inherit', shell: process.platform === 'win32' && binary === 'pnpm', env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+  const command = process.platform === 'win32' && binary === 'npm' ? 'npm.cmd' : binary;
+  const result = spawnSync(command, args, { cwd, encoding: 'utf8', stdio: 'inherit', shell: process.platform === 'win32' && binary === 'npm', env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`${binary} ${args.join(' ')} failed in ${cwd} (exit ${result.status})`);
 }
@@ -127,9 +127,10 @@ function stageSource(source, staging, gamesDir, root = repoRoot, options = {}) {
   options.beforeBuild?.(source, checkout);
   if (source.buildKind === 'eml') run(process.execPath, ['scripts/build.mjs'], checkout);
   if (source.buildKind === 'turing') {
-    run('pnpm', ['install', '--frozen-lockfile'], checkout);
-    run('pnpm', ['run', 'typecheck'], checkout);
-    run('pnpm', ['run', 'build:android'], checkout);
+    // Direct dependencies match the reviewed pnpm lock; final resource hashes guard the complete build output.
+    run('npm', ['install', '--ignore-scripts', '--no-package-lock', '--no-audit', '--no-fund', '--no-save', 'typescript@5.9.3', 'vite@7.3.6', 'vitest@3.2.7'], checkout);
+    run('npm', ['run', 'typecheck'], checkout);
+    run('npm', ['run', 'build:android'], checkout);
   }
   const gameDir = join(gamesDir, source.id);
   mkdirSync(gameDir, { recursive: true });

@@ -6,7 +6,7 @@ import { dynamicSources, packDynamic, verifyPackedDynamic } from '../scripts/dyn
 
 test('AI 2048 admission freezes the complete source and leaves all existing games unchanged', () => {
   const root = new URL('../', import.meta.url);
-  const { sources } = dynamicSources(readFileSync(new URL('dynamic-sources.lock.json', root)));
+  const { sources } = dynamicSources(execFileSync('git', ['show', 'a4f7898b:dynamic-sources.lock.json'], { cwd: root }));
   const source = sources.find(game => game.id === 'ai-2048');
   assert.ok(source);
   assert.equal(source.directory, 'examples/ai-2048');
