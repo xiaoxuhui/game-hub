@@ -1,5 +1,41 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>游戏大厅</title><link rel="stylesheet" href="./style.css"></head><body>
-<header><div><span class="eyebrow">GAME HUB · 网页版</span><h1>游戏大厅</h1><p>选择一个游戏，开始探索。</p></div><span id="count" class="count"></span></header>
-<main id="lobby"><div class="controls"><label for="search">查找游戏</label><input id="search" type="search" placeholder="输入游戏名称"><span id="status" role="status">正在读取游戏…</span></div><section id="games" class="grid" aria-label="游戏列表"></section><p id="empty" hidden>没有找到匹配的游戏。</p></main>
-<section id="player" hidden><div class="playerbar"><button id="back">← 返回大厅</button><strong id="title"></strong><a id="new-tab" target="_blank" rel="noopener">在新标签页打开 ↗</a></div><iframe id="frame" title="游戏内容" allow="fullscreen; autoplay; clipboard-read; clipboard-write"></iframe></section>
-<script type="module" src="./client.js?v=skip-20261119"></script><link rel="stylesheet" href="./offline.css"><link rel="stylesheet" href="./save.css"><script type="module" src="./offline-ui.js"></script><script type="module" src="./save-ui.js"></script></body></html>
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>游戏大厅 · 新网址与旧存档</title>
+<link rel="canonical" href="https://38.47.238.74/game-hub/">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101827;color:#f4f8ff;font:16px/1.75 system-ui,"Microsoft YaHei",sans-serif}main{max-width:700px;padding:clamp(40px,10vh,110px) 22px 60px;margin:auto}
+small{color:#9ce6cd;font-weight:700;letter-spacing:.18em}h1{font-size:clamp(28px,5vw,40px);margin:12px 0}p{color:#c4d3e5;margin:10px 0}nav{display:flex;gap:12px;flex-wrap:wrap;margin:24px 0 12px}
+a,button{display:inline-block;text-decoration:none;cursor:pointer;background:#22354d;border:1px solid #48607a;border-radius:12px;padding:10px 18px;font:inherit;font-weight:600;color:#ecf6ff}a:first-child{color:#0b2b32;background:#a6efd5;border-color:#a6efd5}a:hover,button:hover{border-color:white}button:disabled{opacity:.6}
+section{margin-top:36px;background:#19273a;border:1px solid #31445f;border-radius:18px;padding:clamp(16px,4vw,28px)}h2{font-size:20px;margin:0 0 6px}button{margin-top:10px}#status{color:#a6efd5;font-size:14px;overflow-wrap:anywhere}#status:empty{display:none}code{font-size:14px;color:#b5cde4}
+</style></head><body><main>
+<small>GAME HUB</small>
+<h1>游戏大厅搬家了</h1>
+<p>网页版、安卓安装包和游戏更新已迁到新站。请收藏新网址，今后从那里进入。</p>
+<nav><a href="https://38.47.238.74/game-hub/">进入游戏大厅 ↗</a><a href="https://38.47.238.74/game-hub/game-hub.apk">下载安卓 APK</a></nav>
+<code>https://38.47.238.74/game-hub/</code>
+<section><h2>带上旧网页的游戏进度</h2>
+<p>请用以前玩游戏的设备和浏览器打开本页，关闭其他旧大厅标签页。备份文件只会保存到你的设备。</p>
+<button id="export" type="button">导出全部旧存档</button>
+<p role="status" id="status"></p>
+<p>在新站打开「本地存档与备份」，选择游戏，点击「导入所选游戏」。每款游戏都可以选用同一份备份。确认进度恢复前，请保留旧站数据。</p></section>
+<p>使用旧版安卓大厅的玩家，请下载新版覆盖安装，保留原应用数据。</p>
+</main><script type="module">
+import {exportGames,hasPending,recoverPending} from './save-vault.js';
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+const button=document.querySelector('#export'),status=document.querySelector('#status');
+button.onclick=async()=>{
+ button.disabled=true;
+ try{
+  const games=(await (await fetch('./games.json')).json()).games;
+  if(await hasPending())await recoverPending();
+  const text=await exportGames(games.map(g=>g.id));
+  const n=JSON.parse(text).payload.games.filter(g=>g.local.length||g.databases.length).length;
+  if(!n){status.textContent='当前浏览器中未找到旧存档，请确认是否使用了原设备、浏览器和用户配置。';return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+  a.download='game-hub-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  status.textContent='已生成备份，共有 '+n+' 款游戏包含本地数据。请检查下载文件。';
+ }catch(e){status.textContent='导出未完成。'+e.message}finally{button.disabled=false}
+};
+</script></body></html>
