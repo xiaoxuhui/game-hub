@@ -32,6 +32,7 @@ if($Resume){
     foreach($name in @('expanded-plan.json','legacy.signed.json','previous-expanded.signed.json','expanded-signing-snapshot.json','expanded.signed.json','expanded-activation-intent.json')){if(-not(Test-Path -LiteralPath (Join-Path $dir $name) -PathType Leaf)){throw 'Exact signed recovery evidence required'}}
     if(Test-Path -LiteralPath (Join-Path $dir 'expanded-online-verified.json')){throw 'Already verified; no resume required'}
 }elseif(Test-Path -LiteralPath $dir){throw 'Fresh evidence subdirectory required'}
+throw 'GitHub binary publishing retired. Use scripts/publish-server.ps1 on the release workstation.'
 if((git -C $checkout rev-parse HEAD).Trim() -ne $Commit -or (git -C $checkout status --porcelain=v1 --untracked-files=all)){throw 'Clean exact independent producer required'}
 if((git -C $checkout remote get-url origin).Trim() -ne 'https://github.com/xiaoxuhui/game-hub.git'){throw 'Producer remote mismatch'}
 $env:GIT_TERMINAL_PROMPT='0'

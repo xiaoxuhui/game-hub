@@ -9,6 +9,7 @@ $evidenceRoot='D:\aiden\game-hub-expanded-evidence-20261101'
 if($Commit -notmatch '^[0-9a-f]{40}$' -or $ExpectedLegacySha -notmatch '^[0-9a-f]{64}$'){throw 'Exact commit and legacy digest required'}
 $dir=[IO.Path]::GetFullPath($EvidenceDirectory)
 if(-not $dir.StartsWith($evidenceRoot+'\',[StringComparison]::OrdinalIgnoreCase) -or (Test-Path -LiteralPath $dir)){throw 'Fresh task evidence subdirectory required'}
+throw 'GitHub binary publishing retired. Use scripts/publish-server.ps1 on the release workstation.'
 if((git -C $taskCheckout rev-parse HEAD).Trim() -ne $Commit -or (git -C $taskCheckout status --porcelain=v1 --untracked-files=all)){throw 'Clean exact independent producer required'}
 if((git -C $taskCheckout remote get-url origin).Trim() -ne 'https://github.com/xiaoxuhui/game-hub.git'){throw 'Producer remote mismatch'}
 $main=@(git -C $taskCheckout ls-remote origin refs/heads/main)

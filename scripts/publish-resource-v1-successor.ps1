@@ -50,6 +50,7 @@ if($ResumeAfterUploads){
         if(Test-Path -LiteralPath (Join-Path $taskDirectory $taskForbidden)){throw 'Resume only before signing/payload; inspect later outcome read-only'}
     }
 }elseif(Test-Path -LiteralPath $taskDirectory){throw 'Fresh task evidence required; inspect any previous outcome'}
+throw 'GitHub binary publishing retired. Use scripts/publish-server.ps1 on the release workstation.'
 if((git -C $taskCheckout rev-parse HEAD).Trim() -ne $Commit -or (git -C $taskCheckout status --porcelain=v1 --untracked-files=all)){throw 'Clean exact producer checkout required'}
 if((git -C $taskCheckout remote get-url origin).Trim() -ne 'https://github.com/xiaoxuhui/game-hub.git'){throw 'Wrong producer remote'}
 $taskRemote=@(git -C $taskCheckout ls-remote origin refs/heads/main)
