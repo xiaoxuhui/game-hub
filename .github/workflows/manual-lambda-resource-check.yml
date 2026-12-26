@@ -1,48 +1,7 @@
 name: Lambda resource compatibility
 on:
-  push:
-    paths:
-      - 'examples/lambda-diagram-game/**'
-      - 'examples/lambda-diagram-update-20261121/**'
-      - 'examples/lambda-diagram-038-20261121/**'
-      - 'examples/lambda-diagram-039-20261121/**'
-      - 'examples/lambda-039-recovery-20261121/**'
-      - 'examples/lambda-quota-readonly-20261121/**'
-      - 'scripts/lambda-quota-readonly.mjs'
-      - 'scripts/lambda-quota-open-regression.cjs'
-      - 'tests/lambda-quota-readonly.test.mjs'
-      - 'tests/lambda-039-recovery.test.mjs'
-      - 'examples/lambda-preserve-20261121/**'
-      - 'examples/lambda-roundtrip-20261121/**'
-      - 'examples/lambda-recovery-20261121/**'
-      - 'scripts/lambda-preserve-sessions.mjs'
-      - 'scripts/lambda-no-loss-regression.cjs'
-      - 'scripts/lambda-export-roundtrip.mjs'
-      - 'scripts/lambda-export-roundtrip-regression.cjs'
-      - 'tests/lambda-export-roundtrip.test.mjs'
-      - 'scripts/lambda-large-archive.mjs'
-      - 'scripts/lambda-large-archive-regression.cjs'
-      - 'tests/lambda-large-archive.test.mjs'
-      - 'tests/lambda-preserve-sessions.test.mjs'
-      - 'scripts/lambda-037-protection.mjs'
-      - 'tests/lambda-v5-storage.test.mjs'
-      - 'examples/lambda-diagram-omega-20261120/**'
-      - 'scripts/lambda-omega-protection.mjs'
-      - 'scripts/lambda-long-history-guard.inc.js'
-      - 'scripts/lambda-*-experiment.cjs'
-      - 'scripts/lambda-*-test.cjs'
-      - 'tests/lambda-omega-*.test.mjs'
-      - 'scripts/lambda-storage-integration.mjs'
-      - 'scripts/lambda-storage-c5-integration.mjs'
-      - 'scripts/lambda-hall-browser.cjs'
-      - 'scripts/stage-upstreams.mjs'
-      - 'dynamic-upstreams.lock.json'
-      - 'dynamic-sources.lock.json'
-      - 'tests/lambda-storage-integration.test.mjs'
-      - 'tests/lambda-manual-restore.*'
-      - '.github/workflows/lambda-resource-check.yml'
-  pull_request:
   workflow_dispatch:
+
 permissions:
   contents: read
 jobs:

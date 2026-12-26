@@ -55,7 +55,7 @@ test('compact lobby uses four fixed source icons and clickable cards', () => {
 });
 
 test('CI builds pinned sources and checks APK without a publish step', () => {
-  const workflow = text('.github/workflows/android-check.yml');
+  const workflow = text('.github/workflows/manual-android-check.yml');
   const releaseWorkflow = text('.github/workflows/android-release-candidate.yml');
   for (const config of [workflow, releaseWorkflow]) {
     assert.match(config, /versionCode='15' versionName='0(?:\\+\.)5(?:\\+\.)7'/);

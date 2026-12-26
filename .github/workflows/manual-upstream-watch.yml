@@ -1,8 +1,6 @@
-name: Daily upstream resource check
+name: Manual upstream resource check
 
 on:
-  schedule:
-    - cron: '0 22 * * *'
   workflow_dispatch:
 
 permissions:
