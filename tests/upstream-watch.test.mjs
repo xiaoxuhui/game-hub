@@ -14,7 +14,13 @@ const getter = (options = {}) => async path => {
 
 test('actual upstreams include both new games and every released source', () => {
   const sources = loadSources();
-  assert.equal(sources.length, 28);
+  assert.equal(sources.length, 30);
+  for (const id of ['n-body-choreography', 'stock-practice']) {
+    const item = sources.find(source => source.id === id);
+    assert.equal(item.repository, `https://github.com/xiaoxuhui/${id}.git`);
+    assert.ok(item.consumers[0].inputs.includes('dist/index.html'));
+    assert.ok(item.consumers[0].inputs.includes('dist/hub-icon.png'));
+  }
   assert.ok(sources.some(source => source.id === 'particle-life-lab'));
   for (const id of ['fixed-point-workshop','sokoban-ai-lab','territory-conquest','cube-step-solver']) assert.ok(sources.some(source => source.id === id));
   for (const id of ['snake-speed','turbowarp-graph-lab']) assert.ok(sources.some(source => source.id === id));
