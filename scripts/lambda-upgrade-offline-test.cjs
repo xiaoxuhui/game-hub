@@ -13,6 +13,7 @@ function site(key) {
 const old = site('LAMBDA_OLD_SITE'), next = site('LAMBDA_TEST_SITE');
 if (old === next)
     throw Error('Choose two distinct hub builds');
+const preview = process.env.LAMBDA_PREVIEW_073 === '1';
 const build = path.resolve(__dirname, '../.build');
 fs.mkdirSync(build, { recursive: true });
 const profile = fs.mkdtempSync(path.join(build, 'upgrade-profile-'));
@@ -48,9 +49,19 @@ const mime = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascri
         await f.locator('#convert').click();
         await f.locator('#step').click();
         await f.locator('#save-state').click();
-        await p.waitForTimeout(500);
+        await f.locator('#expression').evaluate(() => new Promise((resolve,reject) => {
+            const deadline = Date.now() + 15000;
+            function saved() {
+                const text = localStorage.getItem('lambda-lab-hub-v4');
+                const checkpoint = localStorage.getItem('lambda-lab-hub-checkpoint-v4');
+                if (text && checkpoint && JSON.parse(text).session.steps === 1) return resolve();
+                if (Date.now() > deadline) return reject(Error('Old hub workspace did not persist'));
+                setTimeout(saved, 50);
+            }
+            saved();
+        }));
         await p.getByRole('button', { name: '← 返回大厅' }).click();
-        await p.waitForTimeout(500);
+        await p.waitForFunction(() => document.getElementById('frame').src === 'about:blank');
         const original = await p.evaluate(() => {
             const key = 'game-hub-pages.v1.lambda-diagram-game.lambda-lab-hub-v4', s = JSON.parse(localStorage.getItem(key));
             s.session.steps = 50000000;
@@ -93,11 +104,38 @@ const mime = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascri
         await p.getByRole('button', { name: '打开 Lambda 线路实验室', exact: true }).click();
         f = p.frameLocator('#frame');
         log('offline new app entered');
-        await f.locator('#lambda-long-history').waitFor({ timeout: 15000 });
+        if (preview) {
+            await f.locator('#expression').waitFor();
+            const initial = await f.locator('#expression').evaluate(() => ({
+                version:document.documentElement.dataset.gameVersion,
+                auto:localStorage.getItem('lambda-lab-hub-v5'),
+                checkpoint:localStorage.getItem('lambda-lab-hub-checkpoint-v5'),
+                originalCheckpoint:localStorage.getItem('lambda-lab-hub-checkpoint-v4'),
+                message:document.querySelector('#save-feedback').textContent
+            }));
+            assert.equal(initial.version, '0.7.3');
+            assert.equal(initial.auto, original);
+            assert.ok(initial.checkpoint);
+            assert.equal(initial.checkpoint, initial.originalCheckpoint);
+            assert.match(initial.message, /已打开草稿/);
+            console.log('PASS offline v4 to v5 migration preserved 50,000,000 steps and checkpoint without replay');
+        } else {
+            await f.locator('#lambda-long-history').waitFor({ timeout: 15000 });
+        }
         assert.equal(await f.locator('#expression').inputValue(), '(λx.x x) (λx.x x)');
         assert.equal(await f.locator('#expression').evaluate(() => localStorage.getItem('lambda-lab-hub-v4')), original);
         await f.locator('#expression').fill('λz.z');
-        await p.waitForTimeout(800);
+        if (preview) {
+            await f.locator('#expression').evaluate(() => new Promise((resolve,reject) => {
+                const deadline = Date.now()+15000;
+                function saved() {
+                    if (JSON.parse(localStorage.getItem('lambda-lab-hub-v5'))?.draft === 'λz.z') return resolve();
+                    if (Date.now() > deadline) return reject(Error('New draft did not persist'));
+                    setTimeout(saved,50);
+                }
+                saved();
+            }));
+        } else await p.waitForTimeout(800);
         await p.getByRole('button', { name: '← 返回大厅' }).click();
         await ctx.close();
         ctx = null;
@@ -108,7 +146,7 @@ const mime = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascri
         await p.waitForFunction(() => window.gameHubSaveGate?.ready);
         await p.getByRole('button', { name: '打开 Lambda 线路实验室', exact: true }).click();
         f = p.frameLocator('#frame');
-        await f.locator('#lambda-long-history').waitFor();
+        if (!preview) await f.locator('#lambda-long-history').waitFor();
         await f.locator('#expression').evaluate(el => new Promise((resolve, reject) => {
             let n = 0;
             const tick = () => {
@@ -120,6 +158,32 @@ const mime = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascri
             };
             tick();
         }));
+        if (preview) {
+            const select = async version => {
+                await f.locator('#mode-versions').click();
+                const download = p.waitForEvent('download');
+                await f.locator('[data-version-select="' + version + '"]').click();
+                const backup = JSON.parse(fs.readFileSync(await (await download).path(), 'utf8'));
+                await f.locator('html[data-game-version="' + version + '"]').waitFor({state:'attached'});
+                await p.waitForFunction(version => {
+                    const doc = document.querySelector('#frame').contentDocument;
+                    return doc?.documentElement.dataset.gameVersion === version &&
+                        doc.readyState === 'complete' && !doc.body.inert;
+                }, version);
+                return backup;
+            };
+            assert.equal((await select('0.5.1')).draft, 'λz.z');
+            await f.locator('#expression').fill('historicDraft');
+            assert.equal((await select('0.7.3')).draft, 'historicDraft');
+            await f.locator('#expression').waitFor();
+            console.log('Return state', await f.locator('#expression').evaluate(el => ({
+                draft:el.value, saved:JSON.parse(localStorage.getItem('lambda-lab-hub-v5'))?.draft,
+                feedback:document.querySelector('#save-feedback')?.textContent
+            })));
+            assert.equal(await f.locator('#expression').inputValue(),'λz.z');
+            assert.equal(await f.locator('#expression').evaluate(() => localStorage.getItem('lambda-lab-hub-v4')), original);
+            console.log('PASS offline 0.7.3 → 0.5.1 → 0.7.3, isolated drafts and both downloadable backups');
+        }
         console.log('PASS existing offline install upgrades, preserves long Omega and keeps new edits');
     }
     finally {
