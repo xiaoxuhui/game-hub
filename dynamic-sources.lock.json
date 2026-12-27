@@ -783,6 +783,57 @@
         "index.html"
       ],
       "releaseNotes": "新增离线粒子生命模拟器：自定义粒子和作用规则，支持规则收藏、导入导出。"
+    },
+    {
+      "id": "n-body-choreography",
+      "displayName": "引力编舞",
+      "iconKind": "orbit",
+      "available": true,
+      "repository": "https://github.com/xiaoxuhui/n-body-choreography.git",
+      "revision": "331b24a01209f8b6f25589566e061f64faad83be",
+      "directory": "dist",
+      "version": "1.0.0",
+      "contentCode": 1,
+      "minHostVersionCode": 16,
+      "entryPage": "index.html",
+      "storageContract": "n-body-choreography-dynamic-v1",
+      "files": [
+        "LICENSE",
+        "app.js",
+        "hub-icon.png",
+        "index.html",
+        "orbit-library.js",
+        "physics.js",
+        "style.css"
+      ],
+      "releaseNotes": "多体轨道实验室：28 条自算编舞轨道，2–64 体圆形解，支持缩放、播放与导出。"
+    },
+    {
+      "id": "stock-practice",
+      "displayName": "模拟股票练习盘",
+      "iconKind": "chart",
+      "available": true,
+      "repository": "https://github.com/xiaoxuhui/stock-practice.git",
+      "revision": "d2e7a966cedd272aaa1f091196837a35fcd61603",
+      "directory": "dist",
+      "version": "1.0.0",
+      "contentCode": 1,
+      "minHostVersionCode": 16,
+      "entryPage": "index.html",
+      "storageContract": "stock-practice-dynamic-v1",
+      "files": [
+        "LICENSE",
+        "app.js",
+        "charts.js",
+        "data-manager.js",
+        "hub-icon.png",
+        "index.html",
+        "model.js",
+        "style.css",
+        "technical.js",
+        "workbench.css"
+      ],
+      "releaseNotes": "纯模拟教学，虚拟资金和行情，支持图表指标、交易练习与备份。"
     }
   ]
 }
