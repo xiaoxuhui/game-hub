@@ -21,8 +21,8 @@ $('explore-tools').hidden=challenge;$('challenge-tools').hidden=!challenge;$('un
 $('board-heading').textContent=challenge?ctrl.session.level.title:'自由探索';
 $('state-label').textContent=`${s.stable?'稳定':'雪崩中'} · ${ctrl.pouring?'循环投沙':ctrl.running?ctrl.fast?'快速计算':'运行中':'已暂停'}`;
 $('repeat-drop').textContent=ctrl.pouring?'停止循环投沙':'开始循环投沙';$('repeat-drop').setAttribute('aria-pressed',String(Boolean(ctrl.pouring)));
-$('pour-status').textContent=ctrl.pouring?`向 (${ctrl.pouring.x}, ${ctrl.pouring.y}) 每 ${ctrl.pouring.interval}ms 投 ${ctrl.pouring.amount} 粒；等待稳定后继续。`:'开始时锁定坐标和粒数；停止或暂停可修改。自动快速稳定化，刷新后停止。';
-for(const id of ['amount','coord-x','coord-y','pour-interval'])$(id).disabled=Boolean(ctrl.pouring);
+$('pour-status').textContent=ctrl.pouring?`向 (${ctrl.pouring.x}, ${ctrl.pouring.y}) 每 ${ctrl.pouring.interval}ms 投 ${ctrl.pouring.amount} 粒；等待稳定后继续。间隔可直接修改，完成输入后生效。`:'开始时锁定坐标和粒数；间隔可随时修改。100–5000 毫秒内任意整数，完成输入后生效。刷新后停止。';
+for(const id of ['amount','coord-x','coord-y'])$(id).disabled=Boolean(ctrl.pouring);
 document.querySelectorAll('[data-amount]').forEach(b=>b.disabled=Boolean(ctrl.pouring));
 $('run').textContent=ctrl.running?'暂停':'运行';$('reset').textContent=challenge?'重置关卡':'清空棋盘';$('undo').disabled=!ctrl.session.history.length;
 $('run').disabled=!ctrl.running&&s.stable&&(challenge||!ctrl.queue.length);
@@ -55,6 +55,9 @@ board.onkeydown=e=>{const p=selected(),keys={ArrowLeft:[-1,0],ArrowRight:[1,0],A
 function coordinates(){const x=Number($('coord-x').value),y=Number($('coord-y').value);C.integer(x,0,ctrl.experiment.width-1,'横坐标');C.integer(y,0,ctrl.experiment.height-1,'纵坐标');return{x,y};}
 $('drop-selected').onclick=()=>safely(()=>drop(coordinates()));
 $('repeat-drop').onclick=()=>safely(()=>{if(ctrl.pouring){ctrl.pause();message('循环投沙已停止，当前暂停。');}else{const p=coordinates(),n=amount(),interval=Number($('pour-interval').value);ctrl.startPour(p.x,p.y,n,interval);ctrl.selected=p;ctrl.changed();message('循环已开始，点击停止循环投沙或暂停即可停止。');}});
+function applyPourInterval(){safely(()=>{const interval=Number($('pour-interval').value);C.integer(interval,100,5000,'循环间隔');if(ctrl.pouring){ctrl.updatePourInterval(interval);message(`循环间隔已更新为 ${interval} 毫秒。`);}else message(`下次循环间隔已设为 ${interval} 毫秒。`);});}
+$('pour-interval').onchange=applyPourInterval;
+$('pour-interval').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();applyPourInterval();}};
 $('amount').onchange=()=>safely(()=>{amount();ctrl.changed();});
 for(const axis of ['x','y'])$('coord-'+axis).onchange=()=>safely(()=>{const n=Number($('coord-'+axis).value);C.integer(n,0,ctrl.experiment.width-1,'坐标');ctrl.selected[axis]=n;ctrl.changed();});
 document.querySelectorAll('[data-amount]').forEach(b=>b.onclick=()=>{ctrl.settings.amount=Number(b.dataset.amount);$('amount').value=String(ctrl.settings.amount);ctrl.changed();});

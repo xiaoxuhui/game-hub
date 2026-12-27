@@ -36,6 +36,12 @@
       if (this.state.initialTotal + this.state.added + pending + amount > C.LIMITS.grains) throw new Error('本局累计投入不足下一次投沙，请开始新实验');
       this.run(true, Object.freeze({ x, y, amount, interval }));
     }
+    updatePourInterval(interval) {
+      C.integer(interval, 100, 5000, '循环间隔');
+      if (!this.pouring) throw new Error('当前未在循环投沙');
+      this.pouring = Object.freeze({ ...this.pouring, interval });
+      this.changed();
+    }
     run(fast = false, pouring = null) {
       this.stop(); this.running = true; this.fast = fast; this.lastWave = this.clock() - 1000;
       this.pouring = pouring; this.lastPour = this.clock() - (pouring?.interval || 0);

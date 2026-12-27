@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "abelian-sandpile",
   "repository": "https://github.com/xiaoxuhui/abelian-sandpile.git",
-  "revision": "c4290283b1109e13e37d6f696b83fefd3b7a6855",
+  "revision": "05d5068050b0ae4bf305078b248842509e41ba04",
   "version": "0.1.2",
   "buildKind": "static-copy",
   "entryPage": "index.html",
@@ -29,13 +29,13 @@
     },
     {
       "path": "src/app.js",
-      "bytes": 12173,
-      "sha256": "3bb89425876812e6d7431eb081fd1a97bc1846fdc133e9b31fac0ef96c874027"
+      "bytes": 12694,
+      "sha256": "dc24c06db52bcf1b175017ca2db695d076826c6b92e2e246a832e91480895ec6"
     },
     {
       "path": "src/controller.js",
-      "bytes": 7025,
-      "sha256": "48c2ac512b08f97533657fcb34532c9fe006ea852e877dedae3b031519965ab1"
+      "bytes": 7279,
+      "sha256": "25a6073e299b72fc0d519599db4f55dd39a9a7a76e8b5f5736d0f98cd9cc9926"
     },
     {
       "path": "src/domain/challenge.js",
@@ -96,13 +96,13 @@
     },
     {
       "path": "src/app.js",
-      "bytes": 12173,
-      "sha256": "3bb89425876812e6d7431eb081fd1a97bc1846fdc133e9b31fac0ef96c874027"
+      "bytes": 12694,
+      "sha256": "dc24c06db52bcf1b175017ca2db695d076826c6b92e2e246a832e91480895ec6"
     },
     {
       "path": "src/controller.js",
-      "bytes": 7025,
-      "sha256": "48c2ac512b08f97533657fcb34532c9fe006ea852e877dedae3b031519965ab1"
+      "bytes": 7279,
+      "sha256": "25a6073e299b72fc0d519599db4f55dd39a9a7a76e8b5f5736d0f98cd9cc9926"
     },
     {
       "path": "src/domain/challenge.js",

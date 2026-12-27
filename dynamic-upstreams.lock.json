@@ -4,7 +4,7 @@
     {
       "id": "abelian-sandpile",
       "repository": "https://github.com/xiaoxuhui/abelian-sandpile.git",
-      "revision": "c4290283b1109e13e37d6f696b83fefd3b7a6855",
+      "revision": "05d5068050b0ae4bf305078b248842509e41ba04",
       "version": "0.1.2",
       "kind": "static-copy",
       "entryPage": "index.html"
